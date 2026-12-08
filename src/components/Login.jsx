@@ -1,7 +1,6 @@
 import React, { useState, useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
-import { getApiUrl, setApiUrl } from '../api';
-import { User, Lock, Settings, Sun, Moon, Check } from 'lucide-react';
+import { User, Lock, Sun, Moon } from 'lucide-react';
 
 const Login = ({ temaOscuro, onAlternarTema }) => {
   const { login } = useContext(AuthContext);
@@ -9,10 +8,6 @@ const Login = ({ temaOscuro, onAlternarTema }) => {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-
-  const [mostrarServidor, setMostrarServidor] = useState(false);
-  const [apiUrlInput, setApiUrlInput] = useState(() => getApiUrl());
-  const [servidorGuardado, setServidorGuardado] = useState(false);
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -25,13 +20,6 @@ const Login = ({ temaOscuro, onAlternarTema }) => {
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const guardarServidor = (e) => {
-    e.preventDefault();
-    setApiUrl(apiUrlInput);
-    setServidorGuardado(true);
-    setTimeout(() => setServidorGuardado(false), 2000);
   };
 
   return (
@@ -113,39 +101,6 @@ const Login = ({ temaOscuro, onAlternarTema }) => {
               {isLoading ? 'Conectando...' : 'Entrar al sistema'}
             </button>
           </form>
-        </div>
-
-        <div className="text-center">
-          <button
-            type="button"
-            onClick={() => setMostrarServidor((v) => !v)}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 py-1 px-2"
-          >
-            <Settings size={13} />
-            Configurar dirección del servidor
-          </button>
-
-          {mostrarServidor && (
-            <form onSubmit={guardarServidor} className="mt-2 surface-card p-3.5 text-left space-y-2">
-              <label htmlFor="api-url-input" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Dirección del servidor (API)
-              </label>
-              <div className="flex gap-2">
-                <input
-                  id="api-url-input"
-                  type="url"
-                  value={apiUrlInput}
-                  onChange={(e) => setApiUrlInput(e.target.value)}
-                  placeholder="https://posapi.takana.online"
-                  className="input-base h-9 flex-1 font-mono text-xs"
-                />
-                <button type="submit" className="btn-secondary px-3 h-9 text-xs shrink-0 inline-flex items-center gap-1">
-                  {servidorGuardado ? <Check size={14} className="text-green-700" /> : null}
-                  {servidorGuardado ? 'Guardado' : 'Guardar'}
-                </button>
-              </div>
-            </form>
-          )}
         </div>
       </div>
     </div>
