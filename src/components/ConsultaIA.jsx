@@ -54,6 +54,7 @@ function formatearSegundos(seg) {
 // baja requiere confirmación explícita en una tarjeta dentro del chat.
 export default function ConsultaIA() {
   const [mensajes, setMensajes] = useState([]);
+  const mensajesRef = useRef([]);
   const [pregunta, setPregunta] = useState('');
   const [estadoCarga, setEstadoCarga] = useState(''); // '' | 'transcribiendo' | 'procesando'
 
@@ -94,6 +95,10 @@ export default function ConsultaIA() {
   }, [cargarPresentaciones]);
 
   useEffect(() => {
+    mensajesRef.current = mensajes;
+  }, [mensajes]);
+
+  useEffect(() => {
     scrollRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [mensajes, estadoCarga]);
 
@@ -115,7 +120,11 @@ export default function ConsultaIA() {
   useEffect(() => limpiarRecursosAudio, [limpiarRecursosAudio]);
 
   const agregarMensaje = useCallback((msg) => {
-    setMensajes((prev) => [...prev, { id: `${Date.now()}-${Math.random()}`, ...msg }]);
+    setMensajes((prev) => {
+      const next = [...prev, { id: `${Date.now()}-${Math.random()}`, ...msg }];
+      mensajesRef.current = next;
+      return next;
+    });
   }, []);
 
   const actualizarMensaje = useCallback((id, cambios) => {
@@ -127,7 +136,8 @@ export default function ConsultaIA() {
     const texto = (textoPregunta ?? pregunta).trim();
     if (!texto || (loading && !yaMostrado)) return;
 
-    const historial = mensajes
+    const listaBase = yaMostrado ? mensajesRef.current.slice(0, -1) : mensajesRef.current;
+    const historial = listaBase
       .filter((m) => !m.error && m.texto && m.texto.trim())
       .slice(-4)
       .map((m) => ({ rol: m.rol, texto: m.texto.trim().slice(0, 500) }));
