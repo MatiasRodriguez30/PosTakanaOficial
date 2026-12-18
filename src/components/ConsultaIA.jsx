@@ -127,6 +127,11 @@ export default function ConsultaIA() {
     const texto = (textoPregunta ?? pregunta).trim();
     if (!texto || (loading && !yaMostrado)) return;
 
+    const historial = mensajes
+      .filter((m) => !m.error && m.texto && m.texto.trim())
+      .slice(-4)
+      .map((m) => ({ rol: m.rol, texto: m.texto.trim().slice(0, 500) }));
+
     if (!yaMostrado) {
       agregarMensaje({ rol: 'user', texto, esVoz });
     }
@@ -134,7 +139,7 @@ export default function ConsultaIA() {
     setEstadoCarga('procesando');
 
     try {
-      const data = await api.post('/api/ai/asistente', { texto }, 60000);
+      const data = await api.post('/api/ai/asistente', { texto, historial }, 60000);
       agregarMensaje({
         rol: 'ia',
         texto: data.respuesta,
