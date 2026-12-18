@@ -70,14 +70,18 @@ const TIEMPO_MAXIMO_MS = 15000;
 
 // fetch que convierte los fallos de red (sin internet, servidor apagado,
 // demora excesiva) en un error con sinConexion = true.
-const pedir = async (endpoint, opciones) => {
+const pedir = async (endpoint, opciones, timeoutMs = TIEMPO_MAXIMO_MS) => {
   const control = new AbortController();
-  const reloj = setTimeout(() => control.abort(), TIEMPO_MAXIMO_MS);
+  const reloj = setTimeout(() => control.abort(), timeoutMs);
   let response;
   try {
     response = await fetch(`${getApiUrl()}${endpoint}`, { ...opciones, signal: control.signal });
   } catch (e) {
-    const error = new Error('Sin conexión con el servidor');
+    const error = new Error(
+      e?.name === 'AbortError'
+        ? 'La solicitud tardó demasiado en responder'
+        : 'Sin conexión con el servidor'
+    );
     error.sinConexion = true;
     throw error;
   } finally {
@@ -87,16 +91,21 @@ const pedir = async (endpoint, opciones) => {
 };
 
 export const api = {
-  get: (endpoint) => pedir(endpoint, { method: 'GET', headers: getHeaders() }),
+  get: (endpoint, timeoutMs) => pedir(endpoint, { method: 'GET', headers: getHeaders() }, timeoutMs),
 
-  post: (endpoint, body) => pedir(endpoint, { method: 'POST', headers: getHeaders(), body: JSON.stringify(body) }),
+  post: (endpoint, body, timeoutMs) =>
+    pedir(endpoint, { method: 'POST', headers: getHeaders(), body: JSON.stringify(body) }, timeoutMs),
 
-  put: (endpoint, body) => pedir(endpoint, { method: 'PUT', headers: getHeaders(), body: JSON.stringify(body) }),
+  put: (endpoint, body, timeoutMs) =>
+    pedir(endpoint, { method: 'PUT', headers: getHeaders(), body: JSON.stringify(body) }, timeoutMs),
 
-  delete: (endpoint) => pedir(endpoint, { method: 'DELETE', headers: getHeaders() }),
+  patch: (endpoint, body, timeoutMs) =>
+    pedir(endpoint, { method: 'PATCH', headers: getHeaders(), body: JSON.stringify(body) }, timeoutMs),
+
+  delete: (endpoint, timeoutMs) => pedir(endpoint, { method: 'DELETE', headers: getHeaders() }, timeoutMs),
 
   // Método especial para enviar formularios con subidas de archivos (multipart/form-data).
   // Sin Content-Type para que el navegador lo ponga con el boundary correcto.
-  upload: (endpoint, formData, isPut = false) =>
-    pedir(endpoint, { method: isPut ? 'PUT' : 'POST', headers: getHeaders(true), body: formData })
+  upload: (endpoint, formData, isPut = false, timeoutMs) =>
+    pedir(endpoint, { method: isPut ? 'PUT' : 'POST', headers: getHeaders(true), body: formData }, timeoutMs)
 };
