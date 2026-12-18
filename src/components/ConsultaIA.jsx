@@ -16,6 +16,7 @@ import { api } from '../api';
 import { reproducirBeepEscaneo } from '../formato';
 import BarcodeScannerModal from './BarcodeScannerModal';
 import TarjetaAccionIA from './TarjetaAccionIA';
+import TarjetaProductoIA from './TarjetaProductoIA';
 
 const SUGERENCIAS = [
   '¿Cuánto está el Voraz 20kg?',
@@ -155,6 +156,7 @@ export default function ConsultaIA() {
         texto: data.respuesta,
         sql: data.sql || null,
         propuesta: data.propuesta || null,
+        productos: Array.isArray(data.productos) ? data.productos : [],
         estadoPropuesta: data.propuesta ? 'pendiente' : null,
         resultadoPropuesta: null,
       });
@@ -355,7 +357,9 @@ export default function ConsultaIA() {
 
             <div
               className={`${
-                m.propuesta ? 'w-full max-w-xl' : 'max-w-[85%] md:max-w-[75%]'
+                m.propuesta || (m.productos && m.productos.length > 0)
+                  ? 'w-full max-w-xl'
+                  : 'max-w-[85%] md:max-w-[75%]'
               } rounded-lg px-4 py-3 text-sm whitespace-pre-wrap leading-relaxed ${
                 m.rol === 'user'
                   ? 'bg-brand-700 text-white'
@@ -371,6 +375,41 @@ export default function ConsultaIA() {
                 </div>
               )}
               {m.texto}
+
+              {m.productos && m.productos.length > 0 && (
+                <div className="mt-2.5 space-y-2">
+                  {m.productos.map((prod) => (
+                    <TarjetaProductoIA
+                      key={prod.id}
+                      producto={prod}
+                      onSolicitarEscaneo={solicitarEscaneo}
+                      onSkuActualizado={(idProd, codPres, nuevoSku) =>
+                        setMensajes((prev) =>
+                          prev.map((msg) =>
+                            msg.id !== m.id
+                              ? msg
+                              : {
+                                  ...msg,
+                                  productos: (msg.productos || []).map((p) =>
+                                    p.id !== idProd
+                                      ? p
+                                      : {
+                                          ...p,
+                                          presentaciones: (p.presentaciones || []).map((pp) =>
+                                            pp.codTipoPresentacion === codPres
+                                              ? { ...pp, sku: nuevoSku }
+                                              : pp
+                                          ),
+                                        }
+                                  ),
+                                }
+                          )
+                        )
+                      }
+                    />
+                  ))}
+                </div>
+              )}
 
               {m.propuesta && (
                 <TarjetaAccionIA
