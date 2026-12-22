@@ -314,6 +314,7 @@ export default function Productos() {
           disabled={soloLectura || sinCodigoPresentaciones === 0}
           onClick={() => setModalCompletar(true)}
           title="Cargar códigos de barras faltantes uno por uno"
+          aria-label={`Completar códigos${sinCodigoPresentaciones ? ` (${sinCodigoPresentaciones})` : ''}`}
           className="!min-h-[38px] md:!min-h-[44px] !px-2.5 md:!px-3 text-xs sm:text-sm"
         >
           <span className="sr-only sm:hidden">Completar códigos</span>

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, ScanLine, SkipForward } from 'lucide-react';
+import { Barcode, CheckCircle2, ScanLine, SkipForward } from 'lucide-react';
 import { api } from '../../api';
 import { escanear, useLector } from '../../escaner';
 import { reproducirBeepEscaneo } from '../../formato';
@@ -35,16 +35,20 @@ export default function ModalCompletarCodigos({ abierta, onCerrar, productos, on
 
   const actual = cola[indice] || null;
 
-  const guardarCodigo = async (valorCrudo) => {
-    const sku = String(valorCrudo ?? codigo).trim();
-    if (!sku || !actual || guardando) return;
+  // generar: el sistema inventa el código, para lo que no trae uno de fábrica.
+  const guardarCodigo = async (valorCrudo, generar = false) => {
+    const sku = generar ? '' : String(valorCrudo ?? codigo).trim();
+    if ((!sku && !generar) || !actual || guardando) return;
     setError('');
     setGuardando(true);
+    const ruta = `/api/productos/${actual.producto.id}/presentaciones/${actual.presentacion.codTipoPresentacion}`;
     try {
-      await api.patch(
-        `/api/productos/${actual.producto.id}/presentaciones/${actual.presentacion.codTipoPresentacion}`,
-        { sku }
-      );
+      if (generar) {
+        const { sku: nuevo } = await api.post(`${ruta}/codigo-interno`, {});
+        avisar(`${actual.producto.nombre} ${nombrePresentacion(actual.presentacion)}: ${nuevo}. Imprimí su etiqueta desde Etiquetas.`);
+      } else {
+        await api.patch(ruta, { sku });
+      }
       reproducirBeepEscaneo(true);
       setCargados((c) => c + 1);
       setCodigo('');
@@ -140,7 +144,9 @@ export default function ModalCompletarCodigos({ abierta, onCerrar, productos, on
               <span className="px-2.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-sm font-semibold">
                 {nombrePresentacion(actual.presentacion)}
               </span>
-              <Precio valor={actual.presentacion.precio} className="text-lg" />
+              {actual.presentacion.precio > 0
+                ? <Precio valor={actual.presentacion.precio} className="text-lg" />
+                : <span className="text-sm text-slate-600 dark:text-slate-400">Sin precio</span>}
             </div>
           </div>
 
@@ -195,6 +201,10 @@ export default function ModalCompletarCodigos({ abierta, onCerrar, productos, on
             >
               Guardar y pasar al siguiente
             </Boton>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-slate-200 dark:border-slate-700 pt-3">
+              <p className="flex-1 min-w-[12rem] text-sm text-slate-600 dark:text-slate-400">¿La bolsa no trae código? Creale uno y pegale la etiqueta.</p>
+              <Boton icono={Barcode} disabled={guardando || Boolean(codigo.trim())} onClick={() => guardarCodigo(null, true)}>Autogenerar</Boton>
+            </div>
           </form>
         </div>
       )}
