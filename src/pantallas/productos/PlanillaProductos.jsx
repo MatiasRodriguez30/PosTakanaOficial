@@ -1,10 +1,9 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AlertCircle, Check, Copy, Pencil, Trash2 } from 'lucide-react';
 import { getApiUrl } from '../../api';
-import { formatearCantidad, formatearPesos } from '../../formato';
-import { Precio } from '../../ui';
+import { formatearCantidad, formatearPesos, redondearCentavos } from '../../formato';
+import { avisar, Precio } from '../../ui';
 import {
-  calcularRecargo,
   construirFilasPlanilla,
   errorDeNumero,
   nombreCategoriaDe,
@@ -12,6 +11,15 @@ import {
   ordenarPresentaciones,
   parsearNumeroEntrada,
 } from './helpers';
+import {
+  formatearPesosLimpio,
+  formatearPorcentaje,
+  formatearRecargoEditable,
+  leerPasoRedondeo,
+  parsearRecargoEntrada,
+  precioConRecargo,
+  recargoDe,
+} from './recargo';
 
 const formatearEditable = (valor, tipo) => {
   if (valor === null || valor === undefined || valor === '') return '';
@@ -294,6 +302,303 @@ function CeldaEditable({
   );
 }
 
+function CeldaRecargo({
+  filaIdx,
+  colIdx,
+  precio,
+  costo,
+  etiqueta,
+  deshabilitada = false,
+  onGuardarPrecio,
+  onNavegar,
+}) {
+  const [editando, setEditando] = useState(false);
+  const [borrador, setBorrador] = useState('');
+  const [estado, setEstado] = useState('reposo'); // 'reposo' | 'guardando' | 'guardado' | 'error'
+  const [mensajeError, setMensajeError] = useState('');
+  const [avisoSinCosto, setAvisoSinCosto] = useState(false);
+  const botonRef = useRef(null);
+  const inputRef = useRef(null);
+  const timerOkRef = useRef(null);
+  const cancelarRef = useRef(false);
+  const seleccionarRef = useRef(false);
+  const guardandoRef = useRef(false);
+
+  useEffect(() => () => clearTimeout(timerOkRef.current), []);
+
+  const costoNum = Number(costo);
+  const tieneCosto = costo !== null && costo !== undefined && Number.isFinite(costoNum) && costoNum > 0;
+  const precioNum = Number(precio);
+  const recargoReal = tieneCosto ? recargoDe(precioNum, costoNum) : null;
+  const ganancia = tieneCosto && Number.isFinite(precioNum) && precioNum > 0 ? redondearCentavos(precioNum - costoNum) : null;
+
+  useEffect(() => {
+    if (tieneCosto) setAvisoSinCosto(false);
+  }, [tieneCosto]);
+
+  const iniciarEdicion = (textoInicial = null) => {
+    if (deshabilitada) return;
+    if (!tieneCosto) {
+      setAvisoSinCosto(true);
+      return;
+    }
+    cancelarRef.current = false;
+    setMensajeError('');
+    setEstado('reposo');
+    const actual = recargoReal !== null ? formatearRecargoEditable(recargoReal) : '';
+    setBorrador(textoInicial !== null ? textoInicial : actual);
+    seleccionarRef.current = textoInicial === null;
+    setEditando(true);
+  };
+
+  useLayoutEffect(() => {
+    if (!editando || !inputRef.current) return;
+    inputRef.current.focus();
+    if (seleccionarRef.current) inputRef.current.select();
+  }, [editando]);
+
+  const confirmar = async (siguienteMov = null, porBlur = false) => {
+    if (guardandoRef.current || (porBlur && estado === 'error')) return;
+    if (cancelarRef.current) {
+      cancelarRef.current = false;
+      return;
+    }
+
+    const originalFormateado = recargoReal !== null ? formatearRecargoEditable(recargoReal) : '';
+    const limpio = borrador.trim();
+
+    if (limpio === originalFormateado && estado !== 'error') {
+      setEditando(false);
+      if (siguienteMov) onNavegar(filaIdx, colIdx, siguienteMov);
+      return;
+    }
+
+    if (!limpio) {
+      setEstado('error');
+      setMensajeError('Ingresá un recargo');
+      return;
+    }
+
+    const pct = parsearRecargoEntrada(limpio);
+    if (!Number.isFinite(pct)) {
+      setEstado('error');
+      setMensajeError('Número inválido');
+      return;
+    }
+
+    const paso = leerPasoRedondeo();
+    const nuevoPrecio = precioConRecargo(costoNum, pct, paso);
+    const malo = errorDeNumero(nuevoPrecio);
+    if (malo) {
+      setEstado('error');
+      setMensajeError(malo);
+      return;
+    }
+
+    guardandoRef.current = true;
+    setEstado('guardando');
+    setMensajeError('');
+    try {
+      await onGuardarPrecio(nuevoPrecio);
+      setEditando(false);
+      setEstado('guardado');
+      avisar(
+        nuevoPrecio < costoNum
+          ? `Precio: ${formatearPesosLimpio(nuevoPrecio)} (bajo costo)`
+          : `Precio: ${formatearPesosLimpio(nuevoPrecio)}`
+      );
+      clearTimeout(timerOkRef.current);
+      timerOkRef.current = setTimeout(() => setEstado('reposo'), 1600);
+      if (siguienteMov) {
+        onNavegar(filaIdx, colIdx, siguienteMov);
+      } else if (!porBlur) {
+        requestAnimationFrame(() => botonRef.current?.focus());
+      }
+    } catch (e) {
+      setEstado('error');
+      setMensajeError(e?.message || 'No se pudo guardar');
+      if (!porBlur) requestAnimationFrame(() => inputRef.current?.focus());
+    } finally {
+      guardandoRef.current = false;
+    }
+  };
+
+  const handleKeyDownInput = (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      cancelarRef.current = true;
+      setEditando(false);
+      setEstado('reposo');
+      setMensajeError('');
+      requestAnimationFrame(() => botonRef.current?.focus());
+      return;
+    }
+    if (e.key === 'Enter' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      confirmar('abajo');
+      return;
+    }
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      confirmar(e.shiftKey ? 'izquierda' : 'derecha');
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      confirmar('arriba');
+    }
+  };
+
+  const handleKeyDownBoton = (e) => {
+    if (e.key === 'Escape' && avisoSinCosto) {
+      e.preventDefault();
+      setAvisoSinCosto(false);
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      iniciarEdicion();
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      onNavegar(filaIdx, colIdx, 'abajo');
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      onNavegar(filaIdx, colIdx, 'arriba');
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      onNavegar(filaIdx, colIdx, 'derecha');
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      onNavegar(filaIdx, colIdx, 'izquierda');
+    } else if (
+      !deshabilitada &&
+      e.key.length === 1 &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      e.key !== ' '
+    ) {
+      e.preventDefault();
+      iniciarEdicion(e.key);
+    }
+  };
+
+  if (editando) {
+    return (
+      <div className="min-w-0">
+        <div className="relative flex items-center">
+          <input
+            ref={inputRef}
+            type="text"
+            inputMode="decimal"
+            aria-label={etiqueta}
+            aria-invalid={estado === 'error' ? true : undefined}
+            aria-busy={estado === 'guardando' ? true : undefined}
+            readOnly={estado === 'guardando'}
+            data-lector-propio
+            value={borrador}
+            onChange={(e) => {
+              setBorrador(e.target.value);
+              if (estado === 'error') {
+                setEstado('reposo');
+                setMensajeError('');
+              }
+            }}
+            onKeyDown={handleKeyDownInput}
+            onBlur={() => confirmar(null, true)}
+            className={`w-full h-9 pl-2 pr-6 rounded border text-sm text-right tabular-nums bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-2 ${
+              estado === 'error'
+                ? 'border-red-700 dark:border-red-400 focus:ring-red-600/30'
+                : 'border-brand-700 dark:border-etiqueta-400 focus:ring-brand-700/30 dark:focus:ring-etiqueta-400/30'
+            }`}
+          />
+          {estado === 'guardando' ? (
+            <span
+              aria-label="Guardando"
+              className="absolute right-1.5 w-3.5 h-3.5 rounded-full border-2 border-brand-700 dark:border-etiqueta-400 border-t-transparent animate-spin"
+            />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute right-2 text-xs font-semibold text-slate-500 dark:text-slate-400"
+            >
+              %
+            </span>
+          )}
+        </div>
+        {estado === 'error' && mensajeError && (
+          <p
+            role="alert"
+            className="mt-1 text-xs font-medium text-red-700 dark:text-red-300 flex items-start gap-1 leading-tight"
+          >
+            <AlertCircle size={13} className="shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{mensajeError}</span>
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-w-0">
+      <button
+        ref={botonRef}
+        type="button"
+        data-celda={`${filaIdx}:${colIdx}`}
+        disabled={deshabilitada}
+        title={!tieneCosto ? 'Cargá el costo primero para calcular por recargo' : undefined}
+        onClick={() => iniciarEdicion()}
+        onBlur={() => setAvisoSinCosto(false)}
+        onKeyDown={handleKeyDownBoton}
+        className={`w-full min-h-[36px] px-2 py-1 rounded flex items-center justify-end text-right gap-1.5 transition-colors border border-transparent ${
+          deshabilitada
+            ? 'cursor-default'
+            : 'hover:bg-slate-100 dark:hover:bg-slate-700/70 hover:border-slate-300 dark:hover:border-slate-600'
+        } ${estado === 'guardado' ? 'bg-brand-50 dark:bg-brand-950/50 border-brand-400 dark:border-brand-600' : ''}`}
+      >
+        <span className="sr-only">{etiqueta}: </span>
+        {!tieneCosto ? (
+          <span className="text-xs text-slate-600 dark:text-slate-400">Falta costo</span>
+        ) : recargoReal !== null ? (
+          <span
+            className={`text-xs font-semibold tabular-nums leading-tight ${
+              recargoReal < 0
+                ? 'text-red-700 dark:text-red-300'
+                : recargoReal < 15
+                  ? 'text-slate-700 dark:text-slate-300'
+                  : 'text-brand-700 dark:text-brand-300'
+            }`}
+          >
+            {formatearPorcentaje(recargoReal)}%
+            <span
+              className={`block text-[11px] font-normal ${
+                ganancia < 0
+                  ? 'text-red-700 dark:text-red-300'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              {formatearPesos(ganancia)}
+            </span>
+          </span>
+        ) : (
+          <span className="text-xs text-slate-600 dark:text-slate-400 italic">Poner %</span>
+        )}
+        {estado === 'guardado' && (
+          <Check size={14} className="shrink-0 text-brand-700 dark:text-brand-300" aria-label="Guardado" />
+        )}
+      </button>
+      {avisoSinCosto && !tieneCosto && (
+        <p role="status" className="mt-0.5 text-[11px] text-right font-medium text-slate-700 dark:text-slate-300 leading-tight">
+          Cargá el costo primero
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function PlanillaProductos({
   productos,
   categorias,
@@ -314,9 +619,26 @@ export default function PlanillaProductos({
   const todosSeleccionados =
     productos.length > 0 && productos.every((p) => seleccionados.has(p.id));
 
-  // Columnas editables: 0=precio, 1=codigo, 2=costo (si activo), 3=stockMinimo (si activo)
+  // Refleja al instante cambios de precio/costo entre celdas de la misma fila mientras se refresca.
+  const [recienFila, setRecienFila] = useState(() => new Map());
+  useEffect(() => {
+    setRecienFila(new Map());
+  }, [productos, costosMap]);
+
+  const guardarConSync = async (producto, presentacion, cambios) => {
+    await onEditarCelda(producto, presentacion, cambios);
+    if (presentacion?.id != null) {
+      setRecienFila((prev) => {
+        const next = new Map(prev);
+        next.set(presentacion.id, { ...(next.get(presentacion.id) || {}), ...cambios });
+        return next;
+      });
+    }
+  };
+
+  // Columnas editables (índices conservados: 0=precio, 1=código, 2=costo, 3=stockMinimo; 4=recargo)
   const colsEditables = [0, 1];
-  if (verCostos) colsEditables.push(2);
+  if (verCostos) colsEditables.push(2, 4);
   if (verStock) colsEditables.push(3);
 
   const navegar = (filaIdx, colIdx, direccion) => {
@@ -399,9 +721,15 @@ export default function PlanillaProductos({
           <tbody className="bg-white dark:bg-slate-900/40 divide-y divide-slate-200 dark:divide-slate-800">
             {filas.map((fila, filaIdx) => {
               const { producto, presentacion, esPrimeraDelProducto } = fila;
-              const costo = presentacion ? costosMap?.get(presentacion.id) ?? null : null;
+              const override = presentacion?.id != null ? recienFila.get(presentacion.id) : null;
+              const precioActual =
+                presentacion && override && 'precio' in override
+                  ? override.precio
+                  : presentacion?.precio;
+              const costoServidor = presentacion ? costosMap?.get(presentacion.id) ?? null : null;
+              const costo =
+                presentacion && override && 'costo' in override ? override.costo : costoServidor;
               const stockInfo = presentacion ? stockMap?.get(presentacion.id) ?? null : null;
-              const recargo = presentacion ? calcularRecargo(presentacion.precio, costo) : null;
               const cats = (producto.categorias_asociadas || [])
                 .map((c) => nombreCategoriaDe(c, categorias))
                 .filter(Boolean);
@@ -488,11 +816,11 @@ export default function PlanillaProductos({
                       <CeldaEditable
                         filaIdx={filaIdx}
                         colIdx={0}
-                        valor={presentacion.precio}
+                        valor={precioActual}
                         tipo="precio"
                         etiqueta={`Precio de ${producto.nombre} ${presLabel}`}
                         deshabilitada={soloLectura}
-                        onGuardar={(v) => onEditarCelda(producto, presentacion, { precio: v })}
+                        onGuardar={(v) => guardarConSync(producto, presentacion, { precio: v })}
                         onNavegar={navegar}
                       />
                     ) : (
@@ -530,29 +858,29 @@ export default function PlanillaProductos({
                             placeholder="Sin costo"
                             etiqueta={`Costo de ${producto.nombre} ${presLabel}`}
                             deshabilitada={soloLectura}
-                            onGuardar={(v) => onEditarCelda(producto, presentacion, { costo: v })}
+                            onGuardar={(v) => guardarConSync(producto, presentacion, { costo: v })}
                             onNavegar={navegar}
                           />
                         ) : (
                           <span className="px-2 text-xs text-slate-400">—</span>
                         )}
                       </td>
-                      <td className="hidden lg:table-cell px-3 py-1.5 align-middle text-right tabular-nums whitespace-nowrap">
-                        {recargo ? (
-                          <span
-                            className={`text-xs font-semibold ${
-                              recargo.porcentaje < 0
-                                ? 'text-red-700 dark:text-red-300'
-                                : recargo.porcentaje < 15
-                                  ? 'text-slate-700 dark:text-slate-300'
-                                  : 'text-brand-700 dark:text-brand-300'
-                            }`}
-                          >
-                            {recargo.porcentaje}%
-                            <span className="block text-[11px] font-normal text-slate-600 dark:text-slate-400">{formatearPesos(recargo.pesos)}</span>
-                          </span>
+                      <td className="hidden lg:table-cell px-2 py-1 align-middle whitespace-nowrap">
+                        {presentacion ? (
+                          <CeldaRecargo
+                            filaIdx={filaIdx}
+                            colIdx={4}
+                            precio={precioActual}
+                            costo={costo}
+                            etiqueta={`Recargo de ${producto.nombre} ${presLabel}`}
+                            deshabilitada={soloLectura}
+                            onGuardarPrecio={(v) =>
+                              guardarConSync(producto, presentacion, { precio: v })
+                            }
+                            onNavegar={navegar}
+                          />
                         ) : (
-                          <span className="text-xs text-slate-400">—</span>
+                          <span className="px-2 text-xs text-slate-400">—</span>
                         )}
                       </td>
                     </>

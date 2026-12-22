@@ -3,29 +3,102 @@ import { AlertTriangle, Camera, Copy, Plus, ScanLine, Trash2, Upload, X } from '
 import { api, getApiUrl } from '../../api';
 import { buscar } from '../../buscarLocal';
 import { escanear } from '../../escaner';
-import { formatearPesos, reproducirBeepEscaneo } from '../../formato';
+import { redondearCentavos, reproducirBeepEscaneo } from '../../formato';
 import { avisar, Boton, BotonIcono, Campo, Hoja } from '../../ui';
-import { calcularRecargo, errorDeNumero, ordenarPresentaciones, parsearNumeroEntrada } from './helpers';
+import { errorDeNumero, ordenarPresentaciones, parsearNumeroEntrada, PRECIO_MAXIMO } from './helpers';
+import {
+  PASOS_REDONDEO,
+  formatearNumeroEditable,
+  formatearPesosLimpio,
+  formatearPorcentaje,
+  formatearRecargoEditable,
+  guardarPasoRedondeo,
+  leerPasoRedondeo,
+  parsearRecargoEntrada,
+  precioConRecargo,
+  recargoDe,
+} from './recargo';
 
 const ORDEN = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
 
-// Se actualiza mientras se escribe: es el momento en que se decide el precio.
-function Recargo({ precio, costo }) {
-  const r = calcularRecargo(parsearNumeroEntrada(precio), parsearNumeroEntrada(costo));
-  if (!r) return null;
+// Resumen siempre visible debajo de Costo -> Recargo % -> Precio.
+function ResumenRecargo({ precio, costo, brutoSinRedondeo, recargoTocado }) {
+  const p = parsearNumeroEntrada(precio);
+  const c = parsearNumeroEntrada(costo);
+
+  if (Number.isFinite(p) && p > PRECIO_MAXIMO) {
+    return (
+      <p className="text-xs font-semibold text-red-700 dark:text-red-300 tabular-nums">
+        El precio supera el máximo permitido ({formatearPesosLimpio(PRECIO_MAXIMO)}).
+      </p>
+    );
+  }
+
+  if (Number.isFinite(c) && c > 0 && Number.isFinite(p) && p > 0) {
+    const ganancia = redondearCentavos(p - c);
+    const recargoReal = recargoDe(p, c);
+    const seRedondeo =
+      brutoSinRedondeo != null &&
+      Number.isFinite(brutoSinRedondeo) &&
+      Math.abs(brutoSinRedondeo - p) >= 0.005;
+    const textoBruto = seRedondeo ? ` · daba ${formatearPesosLimpio(brutoSinRedondeo)}` : '';
+
+    if (ganancia < 0) {
+      return (
+        <p className="text-xs font-semibold text-red-700 dark:text-red-300 tabular-nums">
+          Vendés bajo costo: perdés {formatearPesosLimpio(-ganancia)} · recargo real{' '}
+          {formatearPorcentaje(recargoReal)} %{textoBruto}
+        </p>
+      );
+    }
+    if (ganancia === 0) {
+      return (
+        <p className="text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+          Al costo · recargo real 0 %{textoBruto}
+        </p>
+      );
+    }
+    return (
+      <p className="text-xs text-slate-700 dark:text-slate-300 tabular-nums">
+        Ganás <strong className="font-semibold text-brand-700 dark:text-brand-300">{formatearPesosLimpio(ganancia)}</strong> · recargo real{' '}
+        <strong className="font-semibold">{formatearPorcentaje(recargoReal)} %</strong>
+        {textoBruto && <span className="text-slate-600 dark:text-slate-400">{textoBruto}</span>}
+      </p>
+    );
+  }
+
+  if (String(costo ?? '').trim() && Number.isFinite(c) && c === 0) {
+    return (
+      <p className="text-xs text-slate-600 dark:text-slate-400">
+        Con costo $ 0 no se puede calcular el recargo.
+      </p>
+    );
+  }
+
+  if (recargoTocado) {
+    return (
+      <p className="text-xs text-slate-600 dark:text-slate-400">
+        Ingresá el costo para calcular el precio.
+      </p>
+    );
+  }
+
   return (
-    <p className={`mt-1 text-xs text-right tabular-nums ${r.pesos < 0 ? 'font-semibold text-red-700 dark:text-red-300' : 'text-slate-600 dark:text-slate-400'}`}>
-      {r.pesos < 0 ? `Perdés ${formatearPesos(-r.pesos)}` : `Recargo ${r.porcentaje}% · ganás ${formatearPesos(r.pesos)}`}
+    <p className="text-xs text-slate-600 dark:text-slate-400">
+      Cargá el costo para calcular recargo y ganancia.
     </p>
   );
 }
 
 const crearRenglonVacio = (presentaciones = [], skuInicial = '') => ({
   _uid: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+  _recargoTocado: false,
+  _brutoSinRedondeo: null,
   codTipoPresentacion: presentaciones[0]?.codTipoPresentacion
     ? String(presentaciones[0].codTipoPresentacion)
     : '',
   precio: '',
+  recargo: '',
   sku: skuInicial,
   costo: '',
   stockMinimo: '',
@@ -81,6 +154,7 @@ export default function FichaProducto({
   const [errorGeneral, setErrorGeneral] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [confirmarDescarte, setConfirmarDescarte] = useState(false);
+  const [pasoRedondeo, setPasoRedondeo] = useState(leerPasoRedondeo);
 
   // Alta rápida de categoría
   const [nuevaCatAbierta, setNuevaCatAbierta] = useState(false);
@@ -98,21 +172,28 @@ export default function FichaProducto({
   const construirEstadoInicial = () => {
     const base = producto || duplicarDe;
     if (base) {
-      const pres = ordenarPresentaciones(base.presentaciones).map((p) => ({
-        _costoAntes: costosMap?.get(p.id) != null,
-        _minimoAntes: stockMap?.get(p.id)?.stockMinimo != null,
-        _uid: `ptp-${p.id ?? p.codTipoPresentacion}-${Math.random().toString(36).slice(2)}`,
-        codTipoPresentacion: String(p.codTipoPresentacion),
-        precio: p.precio != null ? String(p.precio).replace('.', ',') : '',
-        // Al duplicar no copiamos códigos de barras para evitar colisiones
-        sku: duplicarDe ? '' : p.sku || '',
-        costo:
-          costosMap?.get(p.id) != null ? String(costosMap.get(p.id)).replace('.', ',') : '',
-        stockMinimo:
-          stockMap?.get(p.id)?.stockMinimo != null
-            ? String(stockMap.get(p.id).stockMinimo).replace('.', ',')
-            : '',
-      }));
+      const pres = ordenarPresentaciones(base.presentaciones).map((p) => {
+        const costoNum = costosMap?.get(p.id);
+        const recInicial =
+          costoNum != null && p.precio != null ? recargoDe(p.precio, costoNum) : null;
+        return {
+          _costoAntes: costoNum != null,
+          _minimoAntes: stockMap?.get(p.id)?.stockMinimo != null,
+          _recargoTocado: false,
+          _brutoSinRedondeo: null,
+          _uid: `ptp-${p.id ?? p.codTipoPresentacion}-${Math.random().toString(36).slice(2)}`,
+          codTipoPresentacion: String(p.codTipoPresentacion),
+          precio: p.precio != null ? String(p.precio).replace('.', ',') : '',
+          recargo: recInicial != null ? formatearRecargoEditable(recInicial) : '',
+          // Al duplicar no copiamos códigos de barras para evitar colisiones
+          sku: duplicarDe ? '' : p.sku || '',
+          costo: costoNum != null ? String(costoNum).replace('.', ',') : '',
+          stockMinimo:
+            stockMap?.get(p.id)?.stockMinimo != null
+              ? String(stockMap.get(p.id).stockMinimo).replace('.', ',')
+              : '',
+        };
+      });
       return {
         nombre: duplicarDe ? `${base.nombre} (copia)` : base.nombre || '',
         categorias: (base.categorias_asociadas || []).map((c) => c.codCategoria),
@@ -138,6 +219,7 @@ export default function FichaProducto({
     const inicial = construirEstadoInicial();
     setForm(inicial);
     setSnapshotInicial(serializarFormulario(inicial));
+    setPasoRedondeo(leerPasoRedondeo());
     setErrores({});
     setErrorGeneral('');
     setConfirmarDescarte(false);
@@ -262,6 +344,128 @@ export default function FichaProducto({
     });
   };
 
+  const cambiarCosto = (idx, valor) => {
+    setForm((f) => {
+      const lista = f.presentaciones.map((item, i) => {
+        if (i !== idx) return item;
+        const c = parsearNumeroEntrada(valor);
+        if (item._recargoTocado) {
+          const pct = parsearRecargoEntrada(item.recargo);
+          if (Number.isFinite(c) && c > 0 && Number.isFinite(pct)) {
+            const bruto = precioConRecargo(c, pct, 0);
+            const redondeado = precioConRecargo(c, pct, pasoRedondeo);
+            return {
+              ...item,
+              costo: valor,
+              precio: formatearNumeroEditable(redondeado),
+              _brutoSinRedondeo: bruto,
+            };
+          }
+          return { ...item, costo: valor, _brutoSinRedondeo: null };
+        }
+        // Si nunca se tocó el recargo, cambiar el costo NUNCA modifica el precio: sólo actualiza el recargo mostrado.
+        const pr = parsearNumeroEntrada(item.precio);
+        const nuevoRecargo =
+          Number.isFinite(c) && c > 0 && Number.isFinite(pr) && pr > 0
+            ? formatearRecargoEditable(recargoDe(pr, c))
+            : '';
+        return { ...item, costo: valor, recargo: nuevoRecargo, _brutoSinRedondeo: null };
+      });
+      return { ...f, presentaciones: lista };
+    });
+    setErrores((prev) => {
+      const copia = { ...prev };
+      delete copia[`pres-${idx}-costo`];
+      delete copia[`pres-${idx}-precio`];
+      return copia;
+    });
+  };
+
+  const cambiarRecargo = (idx, valor) => {
+    setForm((f) => {
+      const lista = f.presentaciones.map((item, i) => {
+        if (i !== idx) return item;
+        const pct = parsearRecargoEntrada(valor);
+        if (pct === null) {
+          return { ...item, recargo: valor, _recargoTocado: false, _brutoSinRedondeo: null };
+        }
+        if (Number.isFinite(pct)) {
+          const c = parsearNumeroEntrada(item.costo);
+          if (Number.isFinite(c) && c > 0) {
+            const bruto = precioConRecargo(c, pct, 0);
+            const redondeado = precioConRecargo(c, pct, pasoRedondeo);
+            return {
+              ...item,
+              recargo: valor,
+              _recargoTocado: true,
+              precio: formatearNumeroEditable(redondeado),
+              _brutoSinRedondeo: bruto,
+            };
+          }
+          return { ...item, recargo: valor, _recargoTocado: true, _brutoSinRedondeo: null };
+        }
+        return { ...item, recargo: valor, _brutoSinRedondeo: null };
+      });
+      return { ...f, presentaciones: lista };
+    });
+    setErrores((prev) => {
+      const copia = { ...prev };
+      delete copia[`pres-${idx}-recargo`];
+      delete copia[`pres-${idx}-precio`];
+      return copia;
+    });
+  };
+
+  const cambiarPrecio = (idx, valor) => {
+    setForm((f) => {
+      const lista = f.presentaciones.map((item, i) => {
+        if (i !== idx) return item;
+        const pr = parsearNumeroEntrada(valor);
+        const c = parsearNumeroEntrada(item.costo);
+        const nuevoRecargo =
+          Number.isFinite(c) && c > 0 && Number.isFinite(pr) && pr > 0
+            ? formatearRecargoEditable(recargoDe(pr, c))
+            : '';
+        return {
+          ...item,
+          precio: valor,
+          recargo: nuevoRecargo,
+          _recargoTocado: false,
+          _brutoSinRedondeo: null,
+        };
+      });
+      return { ...f, presentaciones: lista };
+    });
+    setErrores((prev) => {
+      const copia = { ...prev };
+      delete copia[`pres-${idx}-precio`];
+      delete copia[`pres-${idx}-recargo`];
+      return copia;
+    });
+  };
+
+  const cambiarPasoRedondeo = (nuevoPaso) => {
+    const paso = Number(nuevoPaso);
+    setPasoRedondeo(paso);
+    guardarPasoRedondeo(paso);
+    setForm((f) => ({
+      ...f,
+      presentaciones: f.presentaciones.map((item) => {
+        if (!item._recargoTocado) return item;
+        const c = parsearNumeroEntrada(item.costo);
+        const pct = parsearRecargoEntrada(item.recargo);
+        if (!Number.isFinite(c) || c <= 0 || !Number.isFinite(pct)) return item;
+        const bruto = precioConRecargo(c, pct, 0);
+        const redondeado = precioConRecargo(c, pct, paso);
+        return {
+          ...item,
+          precio: formatearNumeroEditable(redondeado),
+          _brutoSinRedondeo: bruto,
+        };
+      }),
+    }));
+  };
+
   const agregarRenglon = () => {
     const usados = new Set(form.presentaciones.map((p) => String(p.codTipoPresentacion)));
     const libre = presentaciones.find((p) => !usados.has(String(p.codTipoPresentacion)));
@@ -341,8 +545,16 @@ export default function FichaProducto({
 
       if (verCostos && p.costo.trim()) {
         const costo = parsearNumeroEntrada(p.costo);
-        if (!Number.isFinite(costo) || costo < 0) {
-          nuevos[`pres-${idx}-costo`] = 'Costo inválido.';
+        const maloCosto = errorDeNumero(costo);
+        if (maloCosto) {
+          nuevos[`pres-${idx}-costo`] = costo > 0 ? maloCosto : 'Costo inválido.';
+        }
+      }
+
+      if (verCostos && p.recargo.trim()) {
+        const rec = parsearRecargoEntrada(p.recargo);
+        if (Number.isNaN(rec)) {
+          nuevos[`pres-${idx}-recargo`] = 'Recargo inválido.';
         }
       }
 
@@ -621,19 +833,44 @@ export default function FichaProducto({
 
           {/* Presentaciones como renglones */}
           <div>
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
               <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
                 Tamaños y precios
               </span>
-              {!soloLectura && (
-                <button
-                  type="button"
-                  onClick={agregarRenglon}
-                  className="text-xs font-semibold text-brand-700 dark:text-brand-300 hover:underline inline-flex items-center gap-1"
-                >
-                  <Plus size={14} aria-hidden="true" /> Agregar tamaño
-                </button>
-              )}
+              <div className="flex items-center gap-3">
+                {verCostos && (
+                  <div className="flex items-center gap-1.5">
+                    <label
+                      htmlFor="ficha-redondeo"
+                      className="text-xs font-semibold text-slate-600 dark:text-slate-300"
+                    >
+                      Redondeo
+                    </label>
+                    <select
+                      id="ficha-redondeo"
+                      disabled={soloLectura}
+                      value={pasoRedondeo}
+                      onChange={(e) => cambiarPasoRedondeo(e.target.value)}
+                      className="input-base h-8 !w-auto !py-0 px-2 text-xs font-medium"
+                    >
+                      {PASOS_REDONDEO.map((op) => (
+                        <option key={op.valor} value={op.valor}>
+                          {op.texto}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                {!soloLectura && (
+                  <button
+                    type="button"
+                    onClick={agregarRenglon}
+                    className="text-xs font-semibold text-brand-700 dark:text-brand-300 hover:underline inline-flex items-center gap-1"
+                  >
+                    <Plus size={14} aria-hidden="true" /> Agregar tamaño
+                  </button>
+                )}
+              </div>
             </div>
 
             {errores.presentaciones && (
@@ -730,113 +967,237 @@ export default function FichaProducto({
                     </div>
                   )}
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                        Precio ($)
-                      </label>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        data-precio-sku={p.sku || undefined}
-                        aria-label={`Precio renglón ${idx + 1}`}
-                        disabled={soloLectura}
-                        placeholder="0"
-                        value={p.precio}
-                        onChange={(e) => actualizarRenglon(idx, 'precio', e.target.value)}
-                        className={`input-base h-10 text-right tabular-nums font-semibold ${
-                          errores[`pres-${idx}-precio`]
-                            ? '!border-red-700 dark:!border-red-400'
-                            : ''
-                        }`}
+                  {verCostos ? (
+                    <div className="space-y-2">
+                      {/* Orden pedido: Costo -> Recargo % -> Precio */}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                            Costo ($)
+                          </label>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            aria-label={`Costo renglón ${idx + 1}`}
+                            disabled={soloLectura}
+                            placeholder="Opcional"
+                            value={p.costo}
+                            onChange={(e) => cambiarCosto(idx, e.target.value)}
+                            className={`input-base h-10 text-right tabular-nums ${
+                              errores[`pres-${idx}-costo`]
+                                ? '!border-red-700 dark:!border-red-400'
+                                : ''
+                            }`}
+                          />
+                          {errores[`pres-${idx}-costo`] && (
+                            <p className="mt-1 text-xs font-medium text-red-700 dark:text-red-300">
+                              {errores[`pres-${idx}-costo`]}
+                            </p>
+                          )}
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                            Recargo (%)
+                          </label>
+                          <div className="relative">
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              aria-label={`Recargo renglón ${idx + 1}`}
+                              disabled={soloLectura}
+                              placeholder="Ej: 30"
+                              value={p.recargo}
+                              onChange={(e) => cambiarRecargo(idx, e.target.value)}
+                              className={`input-base h-10 pr-7 text-right tabular-nums ${
+                                errores[`pres-${idx}-recargo`]
+                                  ? '!border-red-700 dark:!border-red-400'
+                                  : ''
+                              }`}
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-500 dark:text-slate-400"
+                            >
+                              %
+                            </span>
+                          </div>
+                          {errores[`pres-${idx}-recargo`] && (
+                            <p className="mt-1 text-xs font-medium text-red-700 dark:text-red-300">
+                              {errores[`pres-${idx}-recargo`]}
+                            </p>
+                          )}
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                            Precio ($)
+                          </label>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            data-precio-sku={p.sku || undefined}
+                            aria-label={`Precio renglón ${idx + 1}`}
+                            disabled={soloLectura}
+                            placeholder="0"
+                            value={p.precio}
+                            onChange={(e) => cambiarPrecio(idx, e.target.value)}
+                            className={`input-base h-10 text-right tabular-nums font-semibold ${
+                              errores[`pres-${idx}-precio`]
+                                ? '!border-red-700 dark:!border-red-400'
+                                : ''
+                            }`}
+                          />
+                          {errores[`pres-${idx}-precio`] && (
+                            <p className="mt-1 text-xs font-medium text-red-700 dark:text-red-300">
+                              {errores[`pres-${idx}-precio`]}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <ResumenRecargo
+                        precio={p.precio}
+                        costo={p.costo}
+                        brutoSinRedondeo={p._brutoSinRedondeo}
+                        recargoTocado={p._recargoTocado}
                       />
-                      {errores[`pres-${idx}-precio`] && (
-                        <p className="mt-1 text-xs font-medium text-red-700 dark:text-red-300">
-                          {errores[`pres-${idx}-precio`]}
-                        </p>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-0.5">
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                            Código de barras
+                          </label>
+                          <div className="flex gap-1.5">
+                            <input
+                              type="text"
+                              aria-label={`Código renglón ${idx + 1}`}
+                              disabled={soloLectura}
+                              placeholder="Opcional"
+                              value={p.sku}
+                              onChange={(e) => actualizarRenglon(idx, 'sku', e.target.value)}
+                              className="input-base h-10 flex-1 font-mono text-sm"
+                            />
+                            {!soloLectura && (
+                              <BotonIcono
+                                icono={ScanLine}
+                                etiqueta={`Escanear código renglón ${idx + 1}`}
+                                onClick={() => escanearEnRenglon(idx)}
+                                className="!w-10 !h-10 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800"
+                              />
+                            )}
+                          </div>
+                        </div>
+
+                        {verStock && (
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                              Stock mínimo
+                            </label>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              aria-label={`Stock mínimo renglón ${idx + 1}`}
+                              disabled={soloLectura}
+                              placeholder="Opcional"
+                              value={p.stockMinimo}
+                              onChange={(e) => actualizarRenglon(idx, 'stockMinimo', e.target.value)}
+                              className={`input-base h-10 text-right tabular-nums ${
+                                errores[`pres-${idx}-stockMinimo`]
+                                  ? '!border-red-700 dark:!border-red-400'
+                                  : ''
+                              }`}
+                            />
+                            {errores[`pres-${idx}-stockMinimo`] && (
+                              <p className="mt-1 text-xs font-medium text-red-700 dark:text-red-300">
+                                {errores[`pres-${idx}-stockMinimo`]}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                          Precio ($)
+                        </label>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          data-precio-sku={p.sku || undefined}
+                          aria-label={`Precio renglón ${idx + 1}`}
+                          disabled={soloLectura}
+                          placeholder="0"
+                          value={p.precio}
+                          onChange={(e) => actualizarRenglon(idx, 'precio', e.target.value)}
+                          className={`input-base h-10 text-right tabular-nums font-semibold ${
+                            errores[`pres-${idx}-precio`]
+                              ? '!border-red-700 dark:!border-red-400'
+                              : ''
+                          }`}
+                        />
+                        {errores[`pres-${idx}-precio`] && (
+                          <p className="mt-1 text-xs font-medium text-red-700 dark:text-red-300">
+                            {errores[`pres-${idx}-precio`]}
+                          </p>
+                        )}
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                          Código de barras
+                        </label>
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            aria-label={`Código renglón ${idx + 1}`}
+                            disabled={soloLectura}
+                            placeholder="Opcional"
+                            value={p.sku}
+                            onChange={(e) => actualizarRenglon(idx, 'sku', e.target.value)}
+                            className="input-base h-10 flex-1 font-mono text-sm"
+                          />
+                          {!soloLectura && (
+                            <BotonIcono
+                              icono={ScanLine}
+                              etiqueta={`Escanear código renglón ${idx + 1}`}
+                              onClick={() => escanearEnRenglon(idx)}
+                              className="!w-10 !h-10 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800"
+                            />
+                          )}
+                        </div>
+                      </div>
+
+                      {verStock && (
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                            Stock mínimo
+                          </label>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            aria-label={`Stock mínimo renglón ${idx + 1}`}
+                            disabled={soloLectura}
+                            placeholder="Opcional"
+                            value={p.stockMinimo}
+                            onChange={(e) => actualizarRenglon(idx, 'stockMinimo', e.target.value)}
+                            className={`input-base h-10 text-right tabular-nums ${
+                              errores[`pres-${idx}-stockMinimo`]
+                                ? '!border-red-700 dark:!border-red-400'
+                                : ''
+                            }`}
+                          />
+                          {errores[`pres-${idx}-stockMinimo`] && (
+                            <p className="mt-1 text-xs font-medium text-red-700 dark:text-red-300">
+                              {errores[`pres-${idx}-stockMinimo`]}
+                            </p>
+                          )}
+                        </div>
                       )}
                     </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                        Código de barras
-                      </label>
-                      <div className="flex gap-1.5">
-                        <input
-                          type="text"
-                          aria-label={`Código renglón ${idx + 1}`}
-                          disabled={soloLectura}
-                          placeholder="Opcional"
-                          value={p.sku}
-                          onChange={(e) => actualizarRenglon(idx, 'sku', e.target.value)}
-                          className="input-base h-10 flex-1 font-mono text-sm"
-                        />
-                        {!soloLectura && (
-                          <BotonIcono
-                            icono={ScanLine}
-                            etiqueta={`Escanear código renglón ${idx + 1}`}
-                            onClick={() => escanearEnRenglon(idx)}
-                            className="!w-10 !h-10 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800"
-                          />
-                        )}
-                      </div>
-                    </div>
-
-                    {verCostos && (
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                          Costo ($)
-                        </label>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          aria-label={`Costo renglón ${idx + 1}`}
-                          disabled={soloLectura}
-                          placeholder="Opcional"
-                          value={p.costo}
-                          onChange={(e) => actualizarRenglon(idx, 'costo', e.target.value)}
-                          className={`input-base h-10 text-right tabular-nums ${
-                            errores[`pres-${idx}-costo`]
-                              ? '!border-red-700 dark:!border-red-400'
-                              : ''
-                          }`}
-                        />
-                        {errores[`pres-${idx}-costo`] && (
-                          <p className="mt-1 text-xs font-medium text-red-700 dark:text-red-300">
-                            {errores[`pres-${idx}-costo`]}
-                          </p>
-                        )}
-                        <Recargo precio={p.precio} costo={p.costo} />
-                      </div>
-                    )}
-
-                    {verStock && (
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                          Stock mínimo
-                        </label>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          aria-label={`Stock mínimo renglón ${idx + 1}`}
-                          disabled={soloLectura}
-                          placeholder="Opcional"
-                          value={p.stockMinimo}
-                          onChange={(e) => actualizarRenglon(idx, 'stockMinimo', e.target.value)}
-                          className={`input-base h-10 text-right tabular-nums ${
-                            errores[`pres-${idx}-stockMinimo`]
-                              ? '!border-red-700 dark:!border-red-400'
-                              : ''
-                          }`}
-                        />
-                        {errores[`pres-${idx}-stockMinimo`] && (
-                          <p className="mt-1 text-xs font-medium text-red-700 dark:text-red-300">
-                            {errores[`pres-${idx}-stockMinimo`]}
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </div>
+                  )}
                 </div>
               ))}
             </div>
