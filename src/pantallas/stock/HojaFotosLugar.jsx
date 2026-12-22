@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, Camera, ImagePlus, Minus, Plus, Search, Sparkles, Trash2, X,
 } from 'lucide-react';
-import { api, getApiUrl } from '../../api';
+import { api } from '../../api';
 import { buscar, buscarPorCodigo } from '../../buscarLocal';
 import { useCatalogo } from '../../catalogo';
 import { useLector } from '../../escaner';
@@ -11,6 +11,7 @@ import { achicarImagenEnCliente } from '../../fotos';
 import { avisar, Boton, BotonIcono, Hoja, MensajeError } from '../../ui';
 import ElegirEstante from './ElegirEstante';
 import FotoMarcada from './FotoMarcada';
+import { reconocerFotos } from './reconocer';
 import { guardarUltimoLugar, leerUltimoLugar, loQueHabia, parteDeLaFoto } from './helpersLugares';
 
 const MAX_FOTOS = 6;
@@ -28,6 +29,7 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, estantes = 
   const [vistas, setVistas] = useState([]); // cada bolsa vista: [{ foto, caja, texto, kg, idProducto }]
   const [mirando, setMirando] = useState(null);
   const [completa, setCompleta] = useState(false);
+  const [leidas, setLeidas] = useState(0);
   const [errorIA, setErrorIA] = useState('');
   const [errorGuardar, setErrorGuardar] = useState('');
   const [guardando, setGuardando] = useState(false);
@@ -132,21 +134,8 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, estantes = 
       );
       if (ctrl.signal.aborted) return;
 
-      const fd = new FormData();
-      achicadas.forEach((f) => fd.append('fotos', f, f.name || 'foto.webp'));
-
-      const token = localStorage.getItem('TAKANA_TOKEN');
-      const resp = await fetch(`${getApiUrl()}/api/lugares/${lugarActual.codLugar}/analizar`, {
-        method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        body: fd,
-        signal: ctrl.signal,
-      });
-
-      const data = await resp.json().catch(() => null);
-      if (!resp.ok) {
-        throw new Error(data?.detail || `No se pudieron analizar las fotos (error ${resp.status})`);
-      }
+      setLeidas(0);
+      const data = await reconocerFotos(lugarActual.codLugar, achicadas, { signal: ctrl.signal, alAvanzar: setLeidas });
 
       const propuestos = Array.isArray(data?.items) ? data.items : [];
       // Lo que estaba en el estante y ahora no se ve puede estar tapado: se pregunta, no se borra solo.
@@ -183,7 +172,7 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, estantes = 
       );
       setPaso('fotos');
     } finally {
-      abortRef.current = null;
+      if (abortRef.current === ctrl) abortRef.current = null;
     }
   };
 
@@ -454,8 +443,9 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, estantes = 
             <p className="text-lg font-bold">Reconociendo…</p>
             <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
               Analizando {fotosLocales.length} {fotosLocales.length === 1 ? 'foto' : 'fotos'} de{' '}
-              {destino}. Puede tardar unos segundos.
+              {destino}. {fotosLocales.length > 2 ? 'Puede tardar un par de minutos' : 'Puede tardar un minuto'}: no cierres esta ventana.
             </p>
+            {fotosLocales.length > 1 && <p className="mt-3 font-semibold tabular-nums">Listas {leidas} de {fotosLocales.length}</p>}
           </div>
         </div>
       )}

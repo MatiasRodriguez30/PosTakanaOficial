@@ -20,6 +20,7 @@ vi.mock('../../api', () => ({
     post: vi.fn(),
     put: vi.fn(),
     delete: vi.fn(),
+    upload: vi.fn(),
   },
   getApiUrl: () => 'http://localhost:8000',
 }));
@@ -253,16 +254,17 @@ describe('HojaFotosLugar', () => {
 
   it('recuerda el último lugar, ordena confianza < 0.6 arriba con Revisá y guarda revisión completa', async () => {
     localStorage.setItem(CLAVE_ULTIMO_LUGAR, '2'); // Casa
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
+    api.upload.mockResolvedValue({ id: 'n1' });
+    api.get.mockResolvedValue({
+      estado: 'listo',
+      respuesta: {
         items: [
           { idProductoTipoPresentacion: 101, producto: 'Dogui Adultos', presentacion: '15kg', cantidad: 3, confianza: 0.92 },
           { idProductoTipoPresentacion: 102, producto: 'Dogui Adultos', presentacion: '1kg', cantidad: 2, confianza: 0.45 },
         ],
         dudas: ['Bolsa azul atrás sin etiqueta clara'],
         fotos: ['/static/uploads/revisiones/rev1.webp'],
-      }),
+      },
     });
     api.post.mockResolvedValue({ idRevision: 55, guardados: 2 });
 
@@ -327,11 +329,8 @@ describe('HojaFotosLugar', () => {
   });
 
   it('si falla la IA conserva las fotos y permite seguir a mano buscando en el catálogo', async () => {
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 503,
-      json: async () => ({ detail: 'Falta configurar GEMINI_API_KEY' }),
-    });
+    api.upload.mockResolvedValue({ id: 'n1' });
+    api.get.mockResolvedValue({ estado: 'error', error: 'Falta configurar GEMINI_API_KEY' });
     api.post.mockResolvedValue({ idRevision: 56, guardados: 1 });
 
     render(
