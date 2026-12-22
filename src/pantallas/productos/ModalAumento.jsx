@@ -3,14 +3,7 @@ import { ArrowRight, Percent } from 'lucide-react';
 import { api } from '../../api';
 import { formatearPesos } from '../../formato';
 import { avisar, Boton, Campo, Hoja, MensajeError, Precio } from '../../ui';
-import { parsearNumeroEntrada } from './helpers';
-
-const REDONDEOS = [
-  { valor: 0, texto: 'Sin redondeo' },
-  { valor: 10, texto: 'A $10' },
-  { valor: 50, texto: 'A $50' },
-  { valor: 100, texto: 'A $100' },
-];
+import { PASOS_REDONDEO_AUMENTO, parsearRecargoEntrada } from './recargo';
 
 export default function ModalAumento({
   abierta,
@@ -44,7 +37,7 @@ export default function ModalAumento({
   const previaVigente = vistaPrevia && vistaPrevia.clave === claveActual;
 
   const armarCuerpo = (aplicar) => {
-    const porcentaje = parsearNumeroEntrada(porcentajeTxt);
+    const porcentaje = parsearRecargoEntrada(porcentajeTxt);
     if (porcentaje === null || !Number.isFinite(porcentaje) || porcentaje === 0) {
       throw new Error('Ingresá un porcentaje distinto de 0 (puede ser negativo para bajar precios).');
     }
@@ -210,7 +203,7 @@ export default function ModalAumento({
               Redondeo
             </span>
             <div className="grid grid-cols-2 gap-1.5">
-              {REDONDEOS.map((r) => (
+              {PASOS_REDONDEO_AUMENTO.map((r) => (
                 <button
                   key={r.valor}
                   type="button"
