@@ -97,82 +97,44 @@ describe('PWA: manifest, registrarSW y sw.js', () => {
     }
   });
 
-  it('public/sw.js nunca intercepta /api, devuelve shell offline en navegación y cachea estáticos', async () => {
-    const swCode = fs.readFileSync(path.resolve(process.cwd(), 'public/sw.js'), 'utf8');
+  it('public/sw.js guarda la versión entera, no toca /api ni /static y no mezcla versiones', async () => {
+    const swCode = fs.readFileSync(path.resolve(process.cwd(), 'public/sw.js'), 'utf8')
+      .replace("'desarrollo'", "'v2'")
+      .replace('ARCHIVOS = []', "ARCHIVOS = ['/index.html', '/assets/a.js']");
     const handlers = {};
     const store = new Map();
-
-    const cacheMock = {
-      add: vi.fn(async (u) => store.set(u, { ok: true, url: u })),
-      match: vi.fn(async (req) => {
-        const key = typeof req === 'string' ? req : new URL(req.url).pathname;
-        return store.get(key) || undefined;
-      }),
-      put: vi.fn(async (req, res) => {
-        const key = typeof req === 'string' ? req : new URL(req.url).pathname;
-        store.set(key, res);
-      }),
+    const ruta = (r) => (typeof r === 'string' ? r : new URL(r.url).pathname);
+    const cache = {
+      addAll: vi.fn(async (urls) => urls.forEach((u) => store.set(u, `guardado ${u}`))),
+      match: vi.fn(async (r) => store.get(ruta(r))),
+    };
+    const caches = { open: vi.fn(async () => cache), keys: vi.fn(async () => ['takana-v1', 'takana-v2', 'otra-app']), delete: vi.fn(async () => true) };
+    const self = { location: { origin: 'https://pos.test' }, addEventListener: (t, f) => { handlers[t] = f; }, skipWaiting: vi.fn(), clients: { claim: vi.fn() } };
+    const red = vi.fn(async () => 'de la red');
+    new Function('self', 'caches', 'fetch', swCode)(self, caches, red);
+    const pedir = async (url, extra = {}) => {
+      let r;
+      handlers.fetch({ request: { method: 'GET', url: `https://pos.test${url}`, mode: 'cors', ...extra }, respondWith: (p) => { r = p; } });
+      return r;
     };
 
-    const cachesMock = {
-      open: vi.fn(async () => cacheMock),
-      keys: vi.fn(async () => ['takana-shell-v0', 'takana-shell-v1']),
-      delete: vi.fn(async () => true),
-    };
+    let espera;
+    handlers.install({ waitUntil: (p) => { espera = p; } });
+    await espera;
+    expect(self.skipWaiting).not.toHaveBeenCalled();
 
-    const selfMock = {
-      location: { origin: 'https://pos.takana.test' },
-      addEventListener: (tipo, fn) => {
-        handlers[tipo] = fn;
-      },
-      skipWaiting: vi.fn(),
-      clients: { claim: vi.fn() },
-    };
+    expect(await pedir('/', { mode: 'navigate' })).toBe('guardado /index.html');
+    expect(await pedir('/assets/a.js')).toBe('guardado /assets/a.js');
+    expect(red).not.toHaveBeenCalled();
+    expect(await pedir('/assets/viejo.js')).toBe('de la red');
+    for (const url of ['/api/productos', '/static/uploads/x.webp']) expect(await pedir(url)).toBeUndefined();
+    expect(await pedir('/index.html', { method: 'POST' })).toBeUndefined();
 
-    const fetchMock = vi.fn();
+    handlers.activate({ waitUntil: (p) => { espera = p; } });
+    await espera;
+    expect(caches.delete.mock.calls).toEqual([['takana-v1']]); // sólo lo viejo propio
 
-    // Ejecuta el SW en un contexto aislado
-    const ejecutar = new Function('self', 'caches', 'fetch', swCode);
-    ejecutar(selfMock, cachesMock, fetchMock);
-
-    // 1. Install precachea el shell sin llamar skipWaiting automáticamente
-    let installProm;
-    handlers.install({ waitUntil: (p) => (installProm = p) });
-    await installProm;
-    expect(selfMock.skipWaiting).not.toHaveBeenCalled();
-    expect(store.has('/index.html')).toBe(true);
-
-    // 2. Mensaje SKIP_WAITING sí dispara skipWaiting
     handlers.message({ data: { type: 'SKIP_WAITING' } });
-    expect(selfMock.skipWaiting).toHaveBeenCalledTimes(1);
-
-    // 3. Petición a /api/productos NO se intercepta ni se cachea
-    const respondApi = vi.fn();
-    handlers.fetch({
-      request: { method: 'GET', url: 'https://pos.takana.test/api/productos', mode: 'cors' },
-      respondWith: respondApi,
-    });
-    expect(respondApi).not.toHaveBeenCalled();
-
-    // 4. Navegación offline cae al /index.html cacheado
-    fetchMock.mockRejectedValueOnce(new TypeError('offline'));
-    let navRespProm;
-    handlers.fetch({
-      request: { method: 'GET', url: 'https://pos.takana.test/', mode: 'navigate' },
-      respondWith: (p) => (navRespProm = p),
-    });
-    const navResp = await navRespProm;
-    expect(navResp).toEqual({ ok: true, url: '/' });
-
-    // 5. Estático cachea respuesta 200 basic y la sirve de caché luego
-    const assetResp = { ok: true, type: 'basic', clone: () => assetResp };
-    fetchMock.mockResolvedValueOnce(assetResp);
-    let assetProm;
-    handlers.fetch({
-      request: { method: 'GET', url: 'https://pos.takana.test/assets/app.js', mode: 'cors' },
-      respondWith: (p) => (assetProm = p),
-    });
-    expect(await assetProm).toBe(assetResp);
-    expect(store.has('/assets/app.js')).toBe(true);
+    expect(self.skipWaiting).toHaveBeenCalledTimes(1);
   });
 });
