@@ -6,6 +6,7 @@ import { reproducirBeepEscaneo } from '../formato';
 import { escanear } from '../escaner';
 import { Boton } from '../ui';
 import Redactor from './asistente/Redactor';
+import ImagenAmpliable from './asistente/ImagenAmpliable';
 import TarjetaAccionIA from './TarjetaAccionIA';
 import TarjetaProductoIA from './TarjetaProductoIA';
 
@@ -253,7 +254,7 @@ export default function ConsultaIA() {
                 <ul aria-label="Archivos mandados" className="flex flex-wrap justify-end gap-2">
                   {m.archivos.map((a, n) => (
                     <li key={n}>{a.vista
-                      ? <img src={a.vista} alt={a.nombre} className="max-w-[12rem] max-h-48 rounded-lg object-cover border border-slate-300 dark:border-slate-600" />
+                      ? <ImagenAmpliable src={a.vista} alt={a.nombre} className="max-w-[12rem] max-h-48 rounded-lg object-cover border border-slate-300 dark:border-slate-600" />
                       : <span className="flex items-center gap-2 min-h-[44px] px-3 rounded-lg border border-slate-300 dark:border-slate-600"><FileText size={18} aria-hidden="true" /><span className="truncate max-w-[14rem]">{a.nombre}</span></span>}
                     </li>
                   ))}
@@ -275,7 +276,7 @@ export default function ConsultaIA() {
                 </div>
               )}
               {m.imagenes?.map((url) => (
-                <a key={url} href={`${getApiUrl()}${url}`} target="_blank" rel="noreferrer" className="block w-fit"><img src={`${getApiUrl()}${url}`} alt="Imagen creada por el asistente" className="max-h-80 rounded-lg border border-slate-300 dark:border-slate-600" /></a>
+                <ImagenAmpliable key={url} src={`${getApiUrl()}${url}`} alt="Imagen creada por el asistente" className="max-h-80 rounded-lg border border-slate-300 dark:border-slate-600" />
               ))}
               {m.productos?.map((prod) => (
                 <TarjetaProductoIA

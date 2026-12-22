@@ -88,3 +88,55 @@ test('asistente: si agy falla avisa y ofrece Gemini; frenar deja seguir', async 
   await page.getByRole('button', { name: 'Frenar' }).click();
   await expect(page.getByRole('button', { name: 'Enviar' })).toBeVisible();
 });
+
+test('asistente: la foto de la charla se amplía, se mueve y se cierra', async ({ page }, info) => {
+  await simular(page, [{ estado: 'listo', respuesta: { accion: 'responder', respuesta: 'Se ve una lista.' } }]);
+  await iniciarSesionUI(page);
+  await irAPantalla(page, 'asistente');
+  await page.getByLabel('Mensaje para el asistente').evaluate(async (el) => {
+    const c = Object.assign(document.createElement('canvas'), { width: 1600, height: 1000 });
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 1600, 1000); x.fillStyle = '#111'; x.font = '40px sans-serif';
+    for (let i = 1; i < 20; i += 1) x.fillText(`Renglón ${i} de la lista de ventas`, 60, i * 50);
+    const d = new DataTransfer(); d.items.add(new File([await new Promise((r) => { c.toBlob(r); })], 'ventas.png', { type: 'image/png' }));
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }));
+  });
+  await page.getByRole('button', { name: 'Enviar' }).click();
+  await expect(page.getByText('Se ve una lista.')).toBeVisible();
+  const abrir = page.getByRole('list', { name: 'Archivos mandados' }).getByRole('button', { name: 'Ampliar ventas.png' });
+  const visor = page.getByRole('dialog', { name: 'ventas.png' });
+  const foto = visor.getByAltText('ventas.png');
+  await abrir.click();
+  await expect(visor).toBeVisible();
+  const chica = await foto.boundingBox();
+  const cx = chica.x + chica.width / 2; const cy = chica.y + chica.height / 2;
+  await page.screenshot({ path: `/tmp/visor-${info.project.name}-1.png` });
+  await auditar(page, 'visor');
+
+  await page.mouse.click(cx, cy);
+  await expect.poll(async () => Math.round((await foto.boundingBox()).width / chica.width * 10)).toBe(25);
+  const grande = await foto.boundingBox();
+  await page.mouse.move(cx, cy); await page.mouse.down(); await page.mouse.move(cx - 60, cy, { steps: 6 }); await page.mouse.up();
+  await expect.poll(async () => (await foto.boundingBox()).x - grande.x).toBeLessThan(-40);
+  await expect(visor).toBeVisible();
+  await page.screenshot({ path: `/tmp/visor-${info.project.name}-2.png` });
+  await page.mouse.click(cx, cy);
+  await expect.poll(async () => Math.round((await foto.boundingBox()).width)).toBe(Math.round(chica.width));
+
+  await page.mouse.wheel(0, -100);
+  await expect.poll(async () => (await foto.boundingBox()).width).toBeGreaterThan(chica.width);
+  await visor.getByRole('button', { name: 'Alejar' }).click();
+  await visor.getByRole('button', { name: 'Acercar' }).click();
+  const antes = (await foto.boundingBox()).width;
+  const cdp = await page.context().newCDPSession(page);
+  const dedos = (type, s) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: s ? [{ x: cx - s, y: cy, id: 1 }, { x: cx + s, y: cy, id: 2 }] : [] });
+  await dedos('touchStart', 40); for (const s of [50, 60, 70, 80]) await dedos('touchMove', s); await dedos('touchEnd');
+  await expect.poll(async () => (await foto.boundingBox()).width / antes).toBeGreaterThan(1.6);
+  await expect(visor).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(visor).toBeHidden();
+  await expect(abrir).toBeFocused();
+  await page.keyboard.press('Enter');
+  await visor.getByRole('button', { name: 'Cerrar' }).click();
+  await expect(visor).toBeHidden();
+});

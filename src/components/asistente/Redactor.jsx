@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowUp, Camera, FileText, Mic, Paperclip, Plus, Square, X } from 'lucide-react';
 import { ACEPTA, MAX_ARCHIVOS } from '../../charla';
 import { avisar } from '../../ui';
+import ImagenAmpliable from './ImagenAmpliable';
 
 const ESFUERZOS = [['low', 'Rápido'], ['medium', 'Equilibrado'], ['high', 'A fondo']];
 const minutos = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -65,7 +66,7 @@ export default function Redactor({ ocupado, conEsfuerzo, esfuerzo, onEsfuerzo, o
           {archivos.map((a) => (
             <li key={a.vista || `${a.nombre}-${a.file.size}`} className="relative shrink-0">
               {a.vista
-                ? <img src={a.vista} alt={a.nombre} className="w-20 h-20 rounded-lg object-cover border border-slate-300 dark:border-slate-600" />
+                ? <ImagenAmpliable src={a.vista} alt={a.nombre} className="w-20 h-20 rounded-lg object-cover border border-slate-300 dark:border-slate-600" />
                 : <span className="w-36 h-20 p-2 rounded-lg border border-slate-300 dark:border-slate-600 flex flex-col justify-between"><FileText size={20} aria-hidden="true" /><span className="text-xs truncate">{a.nombre}</span></span>}
               <button type="button" onClick={() => quitar(a)} aria-label={`Quitar ${a.nombre}`} className="absolute top-0 right-0 w-11 h-11 -mt-2 -mr-2 flex items-center justify-center"><span className="w-6 h-6 rounded-full bg-slate-900 text-white flex items-center justify-center"><X size={14} /></span></button>
             </li>

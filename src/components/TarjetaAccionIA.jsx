@@ -16,6 +16,7 @@ import {
 import { api, getApiUrl } from '../api';
 import { formatearPesos, reproducirBeepEscaneo } from '../formato';
 import CampoCodigoBarras from './CampoCodigoBarras';
+import ImagenAmpliable from './asistente/ImagenAmpliable';
 
 const NUEVO_VALOR_PREFIX = '__nuevo__:';
 
@@ -400,7 +401,7 @@ export default function TarjetaAccionIA({
 
       {propuesta.foto && (
         <div className="flex items-center gap-3">
-          <img src={`${getApiUrl()}${propuesta.foto}`} alt={`Foto propuesta para ${nombre}`} className={`w-28 h-28 shrink-0 rounded-lg object-contain bg-white border border-slate-300 dark:border-slate-600 ${conFoto ? '' : 'opacity-40'}`} />
+          <ImagenAmpliable src={`${getApiUrl()}${propuesta.foto}`} alt={`Foto propuesta para ${nombre}`} className={`w-28 h-28 max-w-none rounded-lg object-contain bg-white border border-slate-300 dark:border-slate-600 ${conFoto ? '' : 'opacity-40'}`} />
           <div>
             {propuesta.fotoCreada && <p className="text-sm">Imagen creada con IA: comparala con la bolsa, puede inventar detalles.</p>}
             <label className="min-h-[44px] flex items-center gap-2 text-sm font-medium cursor-pointer">
