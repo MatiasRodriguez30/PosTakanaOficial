@@ -2,6 +2,24 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../../api';
 import { avisar, Boton, Campo, Cargando, MensajeError } from '../../ui';
 
+// El modelo se guarda con cuánto piensa al final («…-low»); en la lista va uno solo por modelo.
+const base = (id) => id.replace(/-(low|medium|high|xhigh)$/, '');
+
+function ElegirModelo({ opciones, valor, sugerido, onCambiar, ...resto }) {
+  const elegido = opciones.find((o) => base(o.id) === base(valor));
+  const grupos = [['Gemini', opciones.filter((o) => !o.id.startsWith('claude'))], ['Claude', opciones.filter((o) => o.id.startsWith('claude'))]];
+  return (
+    <select {...resto} value={elegido?.id ?? valor} onChange={(e) => onCambiar(e.target.value)}>
+      {!elegido && <option value={valor}>{valor} (ya no está en tu cuenta)</option>}
+      {grupos.filter(([, lista]) => lista.length).map(([grupo, lista]) => (
+        <optgroup key={grupo} label={grupo}>
+          {lista.map((o) => <option key={o.id} value={o.id}>{o.nombre}{o.id === sugerido ? ' (recomendado)' : ''}</option>)}
+        </optgroup>
+      ))}
+    </select>
+  );
+}
+
 const editable = (d) => ({ activa: d.activa, modelos: Object.fromEntries(d.proveedores.map((p) => [p.id, p.modelo])), claves: {} });
 
 export default function IA() {
@@ -11,12 +29,22 @@ export default function IA() {
   const [ocupado, setOcupado] = useState(''); // 'guardar' o el id que se está probando
   const [pruebas, setPruebas] = useState({}); // id → { ok, texto }
 
+  const [modelosAgy, setModelosAgy] = useState(null); // null: todavía no llegaron
+
   const recibir = (d) => { setConfig(d); setDatos(editable(d)); };
   const cargar = useCallback(async () => {
     setError('');
     try { recibir(await api.get('/api/ia')); } catch (e) { setError(e.message); }
   }, []);
   useEffect(() => { cargar(); }, [cargar]);
+  // Va aparte porque tarda unos segundos. Si no se puede, queda el campo para escribirlo.
+  const conAgy = !!config?.proveedores.some((p) => p.id === 'agy' && p.tieneClave);
+  useEffect(() => {
+    if (!conAgy) return undefined;
+    let vigente = true;
+    api.get('/api/ia/agy/modelos').then((l) => { if (vigente) setModelosAgy(Array.isArray(l) ? l : []); }).catch(() => { if (vigente) setModelosAgy([]); });
+    return () => { vigente = false; };
+  }, [conAgy]);
 
   if (!datos) return error ? <div className="p-4 md:p-6"><MensajeError onReintentar={cargar}>{error}</MensajeError></div> : <Cargando />;
 
@@ -54,6 +82,8 @@ export default function IA() {
         </fieldset>
         {proveedores.map((p) => {
           const elegida = datos.activa === p.id;
+          const ponerModelo = (m) => setDatos({ ...datos, modelos: { ...datos.modelos, [p.id]: m } });
+          const lista = p.id === 'agy' && p.tieneClave ? modelosAgy : [];
           return (
             <fieldset key={p.id} className="border-t border-slate-200 dark:border-slate-700 pt-4 space-y-3">
               <legend className="sr-only">{p.nombre}</legend>
@@ -66,9 +96,14 @@ export default function IA() {
                   <input type="password" autoComplete="new-password" spellCheck={false} minLength={8} maxLength={300} placeholder={p.tieneClave ? 'Escribí otra para cambiarla' : 'Pegá la clave'}
                     value={datos.claves[p.id] || ''} onChange={(e) => ponerClave(p.id, e.target.value.trim())} />
                 </Campo>}
-                <Campo etiqueta={`Modelo de ${p.nombre}`} ayuda={`El recomendado es ${p.modeloSugerido}.`}>
-                  <input required maxLength={80} autoComplete="off" spellCheck={false} value={datos.modelos[p.id]} onChange={(e) => setDatos({ ...datos, modelos: { ...datos.modelos, [p.id]: e.target.value.trim() } })} />
-                </Campo>
+                {lista === null ? <Campo etiqueta={`Modelo de ${p.nombre}`} ayuda="Buscando los modelos de tu cuenta…"><select disabled><option>{datos.modelos[p.id]}</option></select></Campo>
+                  : lista.length > 0 ? (
+                    <Campo etiqueta={`Modelo de ${p.nombre}`} ayuda="Cuánto piensa se elige en la charla: Rápido, Equilibrado o A fondo.">
+                      <ElegirModelo opciones={lista} valor={datos.modelos[p.id]} sugerido={p.modeloSugerido} onCambiar={ponerModelo} />
+                    </Campo>
+                  ) : <Campo etiqueta={`Modelo de ${p.nombre}`} ayuda={`El recomendado es ${p.modeloSugerido}.`}>
+                  <input required maxLength={80} autoComplete="off" spellCheck={false} value={datos.modelos[p.id]} onChange={(e) => ponerModelo(e.target.value.trim())} />
+                </Campo>}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <Boton ocupado={ocupado === p.id} disabled={!p.tieneClave || cambio || !!ocupado} onClick={() => probar(p.id)}>Probar {p.nombre}</Boton>

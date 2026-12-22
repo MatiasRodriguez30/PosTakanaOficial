@@ -109,7 +109,6 @@ test('asistente: la foto de la charla se amplía, se mueve y se cierra', async (
   await expect(visor).toBeVisible();
   const chica = await foto.boundingBox();
   const cx = chica.x + chica.width / 2; const cy = chica.y + chica.height / 2;
-  await page.screenshot({ path: `/tmp/visor-${info.project.name}-1.png` });
   await auditar(page, 'visor');
 
   await page.mouse.click(cx, cy);
@@ -118,7 +117,6 @@ test('asistente: la foto de la charla se amplía, se mueve y se cierra', async (
   await page.mouse.move(cx, cy); await page.mouse.down(); await page.mouse.move(cx - 60, cy, { steps: 6 }); await page.mouse.up();
   await expect.poll(async () => (await foto.boundingBox()).x - grande.x).toBeLessThan(-40);
   await expect(visor).toBeVisible();
-  await page.screenshot({ path: `/tmp/visor-${info.project.name}-2.png` });
   await page.mouse.click(cx, cy);
   await expect.poll(async () => Math.round((await foto.boundingBox()).width)).toBe(Math.round(chica.width));
 
@@ -139,4 +137,31 @@ test('asistente: la foto de la charla se amplía, se mueve y se cierra', async (
   await page.keyboard.press('Enter');
   await visor.getByRole('button', { name: 'Cerrar' }).click();
   await expect(visor).toBeHidden();
+});
+
+test('ajustes: el modelo de Antigravity se elige de una lista, y si no llega se escribe', async ({ page }) => {
+  await simular(page, [{}]);
+  let guardado;
+  const prov = (modelo) => ({ activa: 'agy', proveedores: [{ id: 'agy', nombre: 'Antigravity (agy)', cobra: false, enHoraPico: false, modelo, modeloSugerido: 'gemini-4-neon-low', tieneClave: true, claveDelServidor: false, llevaClave: false }] });
+  await page.route('**/api/ia', (r) => { if (r.request().method() === 'PUT') guardado = r.request().postDataJSON(); return r.fulfill({ json: prov(guardado?.modelos.agy ?? 'gemini-4-neon-high') }); });
+  let anda = true;
+  await page.route('**/api/ia/agy/modelos', (r) => (anda ? r.fulfill({ json: [{ id: 'gemini-4-neon-low', nombre: 'Gemini Neon' }, { id: 'claude-opus-5-5-low', nombre: 'Claude Opus 5.5' }] }) : r.fulfill({ status: 503, json: { detail: 'x' } })));
+  await iniciarSesionUI(page);
+  await irAPantalla(page, 'ajustes');
+  await page.getByRole('tab', { name: 'IA', exact: true }).click();
+  const modelo = page.getByLabel('Modelo de Antigravity (agy)');
+  await expect(modelo.locator('option')).toHaveText(['Gemini Neon (recomendado)', 'Claude Opus 5.5']);
+  await expect(modelo).toHaveValue('gemini-4-neon-low');
+  await expect(page.getByRole('button', { name: 'Guardar' })).toBeDisabled();
+  await auditar(page, 'modelos');
+  await modelo.selectOption({ label: 'Claude Opus 5.5' });
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect.poll(() => guardado?.modelos.agy).toBe('claude-opus-5-5-low');
+  await expect(modelo).toHaveValue('claude-opus-5-5-low');
+  anda = false;
+  await page.reload();
+  await irAPantalla(page, 'ajustes');
+  await page.getByRole('tab', { name: 'IA', exact: true }).click();
+  await expect(modelo).toHaveJSProperty('tagName', 'INPUT');
+  await expect(modelo).toHaveValue('claude-opus-5-5-low');
 });
