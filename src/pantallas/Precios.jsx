@@ -1,5 +1,5 @@
 import React, { useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { ScanBarcode, ScanLine, Search, SearchX, X } from 'lucide-react';
+import { ScanBarcode, ScanLine, Search, SearchX, Tag, X } from 'lucide-react';
 import { FotoProducto } from '../fotos';
 import { useCatalogo } from '../catalogo';
 import { buscar, buscarPorCodigo } from '../buscarLocal';
@@ -132,6 +132,7 @@ export default function Precios() {
             </ul>
           )
             : cargando && !productos.length ? <Cargando texto="Trayendo los precios…" />
+              : todos.length && !productos.length ? <Vacio icono={Tag} titulo="Todavía no hay productos con precio" accion={user?.rol === 'admin' && <Boton variante="primario" onClick={() => { window.location.hash = '#/productos'; }}>Cargar precios en Productos</Boton>} />
               : !productos.length ? <MensajeError onReintentar={refrescar}>No hay precios para mostrar. Puede ser la conexión.</MensajeError>
                 : consulta || desconocido || recorriendo ? <Vacio icono={SearchX} titulo={desconocido || (consulta ? `Nada con “${consulta}”` : 'Nada con esos filtros')}>Probá con otra palabra o buscalo por la marca.</Vacio>
                   : <Vacio icono={ScanBarcode} titulo="Pasá el lector o escribí el nombre">El precio aparece acá, bien grande.</Vacio>}

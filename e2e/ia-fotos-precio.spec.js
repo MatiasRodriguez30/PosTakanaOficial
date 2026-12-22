@@ -111,3 +111,19 @@ test('Ajustes → IA: pide la clave para usar DeepSeek y no la vuelve a mostrar'
   await page.getByRole('button', { name: 'Borrar clave' }).click();
   await expect(page.getByText('Todavía no hay ninguna.')).toHaveCount(2);
 });
+
+test('si ningún producto tiene precio, Vender y Precios lo dicen y llevan a Productos', async ({ page }) => {
+  await page.route('**/api/productos', async (r) => {
+    if (r.request().method() !== 'GET') return r.continue();
+    const json = await (await r.fetch()).json();
+    return r.fulfill({ json: json.map((p) => ({ ...p, presentaciones: p.presentaciones.map((x) => ({ ...x, precio: 0 })) })) });
+  });
+  await iniciarSesionUI(page);
+  for (const pantalla of ['precios', 'vender']) {
+    await irAPantalla(page, pantalla);
+    await expect(page.getByText('Todavía no hay productos con precio')).toBeVisible();
+    await expect(page.getByText(/Puede ser la conexión/)).toHaveCount(0);
+  }
+  await page.getByRole('button', { name: 'Cargar precios en Productos' }).click();
+  await expect(page).toHaveURL(/#\/productos/);
+});

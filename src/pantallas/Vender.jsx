@@ -1,6 +1,7 @@
 import React, { useCallback, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, ScanLine, Search, SearchX, X } from 'lucide-react';
+import { Keyboard, ScanLine, Search, SearchX, Tag, X } from 'lucide-react';
 import { api } from '../api';
+import { AuthContext } from '../context/AuthContext';
 import { useCatalogo } from '../catalogo';
 import { buscar, buscarPorCodigo } from '../buscarLocal';
 import { escanear, useLector } from '../escaner';
@@ -49,6 +50,7 @@ function useEnOtroLado(activo, version) {
 
 export default function Vender() {
   const { productos: todos, categorias, mediosPago, cargando, refrescar } = useCatalogo();
+  const { user } = useContext(AuthContext);
   const productos = useMemo(() => conPrecio(todos), [todos]);
   const cart = useContext(CartContext);
   const { activo } = useModulos();
@@ -194,7 +196,8 @@ export default function Vender() {
           {inteligente && !hallados.length && <div className="px-4 pt-1"><AvisoBusqueda resultado={inteligente} /></div>}
           {visibles.length > 0 && <Catalogo productos={visibles} enTicket={enTicket} onAgregar={agregar} stock={stock} enOtroLado={enOtroLado} tamanos={filtros.tamanos} porKilo={filtros.orden === 'kilo'} />}
           {!visibles.length && (cargando ? <Cargando texto="Trayendo los productos…" />
-            : !productos.length ? <div className="p-4"><MensajeError onReintentar={refrescar}>No hay productos para mostrar. Puede ser la conexión.</MensajeError></div>
+            : todos.length && !productos.length ? <Vacio icono={Tag} titulo="Todavía no hay productos con precio" accion={user?.rol === 'admin' && <Boton variante="primario" onClick={() => { window.location.hash = '#/productos'; }}>Cargar precios en Productos</Boton>} />
+              : !productos.length ? <div className="p-4"><MensajeError onReintentar={refrescar}>No hay productos para mostrar. Puede ser la conexión.</MensajeError></div>
               : <Vacio icono={SearchX} titulo={consulta && !base.length ? `Nada con “${consulta}”` : 'Nada con esos filtros'} accion={<Boton onClick={() => { setTexto(''); setFiltros(SIN_FILTROS); }}>Ver todos</Boton>} />)}
         </div>
         <div className="md:hidden shrink-0 flex items-center gap-2 p-2 bg-white dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700">
