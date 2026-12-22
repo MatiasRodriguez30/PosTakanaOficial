@@ -46,7 +46,7 @@ export default function ElegirCliente({ abierta, onCerrar, onElegir }) {
     }
   };
 
-  const esNuevo = esDni(texto) && encontrados?.length === 0;
+  const esNuevo = esDni(texto) && !!encontrados && !encontrados.some((c) => c.dni === q);
   return (
     <Hoja abierta={abierta} onCerrar={onCerrar} titulo="¿Quién compra?" bloqueada={guardando}>
       <form onSubmit={(e) => { if (esNuevo) darDeAlta(e); else { e.preventDefault(); if (encontrados?.length === 1) onElegir(encontrados[0]); } }} className="space-y-4">
