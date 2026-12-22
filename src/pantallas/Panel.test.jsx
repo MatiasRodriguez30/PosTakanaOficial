@@ -52,8 +52,8 @@ describe('Pantalla Panel', () => {
     expect(screen.getByText(/3 renglones sin costo afuera/)).toBeInTheDocument();
     expect(screen.getByText('Voraz Perro')).toBeInTheDocument();
     expect(screen.getByText('Correa Azul')).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: /Ventas por día/i })).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: /Ventas por hora/i })).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: /Ventas por día/i })).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: /Ventas por hora/i })).toBeInTheDocument();
 
     // Cambiar período a 7 días dispara nuevo pedido
     fireEvent.click(screen.getByRole('button', { name: '7 d' }));

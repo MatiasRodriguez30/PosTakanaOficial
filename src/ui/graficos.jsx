@@ -68,7 +68,7 @@ export function BarrasVerticales({
 
       <svg
         viewBox={`0 0 ${ancho} ${alto}`}
-        role="img"
+        role="list"
         aria-labelledby={idTitulo}
         className="w-full h-auto select-none overflow-visible"
         onMouseLeave={() => setActivo(null)}

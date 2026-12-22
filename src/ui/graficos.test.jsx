@@ -16,7 +16,7 @@ describe('graficos SVG', () => {
       />
     );
 
-    const img = screen.getByRole('img', { name: /Ventas por día/i });
+    const img = screen.getByRole('list', { name: /Ventas por día/i });
     expect(img.tagName.toLowerCase()).toBe('svg');
     // Tabla sr-only accesible con los valores
     expect(screen.getByText('2026-12-22')).toBeInTheDocument();
