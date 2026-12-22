@@ -8,7 +8,8 @@ import { useCatalogo } from '../../catalogo';
 import { useLector } from '../../escaner';
 import { reproducirBeepEscaneo } from '../../formato';
 import { avisar, Boton, BotonIcono, Hoja, MensajeError } from '../../ui';
-import { achicarImagenEnCliente, guardarUltimoLugar, leerUltimoLugar } from './helpersLugares';
+import FotoMarcada from './FotoMarcada';
+import { achicarImagenEnCliente, guardarUltimoLugar, leerUltimoLugar, parteDeLaFoto } from './helpersLugares';
 
 const MAX_FOTOS = 6;
 
@@ -21,6 +22,8 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, onGuardado 
   const [rutasSubidas, setRutasSubidas] = useState([]); // ['/static/uploads/revisiones/...']
   const [items, setItems] = useState([]); // [{ idProductoTipoPresentacion, producto, presentacion, cantidad, confianza }]
   const [dudas, setDudas] = useState([]);
+  const [vistas, setVistas] = useState([]); // cada bolsa vista: [{ foto, caja, texto, kg, idProducto }]
+  const [mirando, setMirando] = useState(null);
   const [completa, setCompleta] = useState(false);
   const [errorIA, setErrorIA] = useState('');
   const [errorGuardar, setErrorGuardar] = useState('');
@@ -53,7 +56,7 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, onGuardado 
 
   const elegirLugar = (cod) => {
     // Lo reconocido es de un lugar: si se cambia, no puede quedar anotado en el otro.
-    if (cod !== codLugar) { setItems([]); setRutasSubidas([]); setDudas([]); setCompleta(false); }
+    if (cod !== codLugar) { setItems([]); setRutasSubidas([]); setDudas([]); setVistas([]); setCompleta(false); }
     setCodLugar(cod);
     guardarUltimoLugar(cod);
   };
@@ -65,6 +68,8 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, onGuardado 
     setRutasSubidas([]);
     setItems([]);
     setDudas([]);
+    setVistas([]);
+    setMirando(null);
     setCompleta(false);
     setErrorIA('');
     setErrorGuardar('');
@@ -146,6 +151,8 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, onGuardado 
         );
       });
       setDudas(Array.isArray(data?.dudas) ? data.dudas : []);
+      setVistas(Array.isArray(data?.vistas) ? data.vistas : []);
+      setMirando(null);
       setPaso('revisar');
     } catch (e) {
       if (e?.name === 'AbortError') {
@@ -432,7 +439,7 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, onGuardado 
           {dudas.length > 0 && (
             <div className="rounded-md border border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-900 px-3.5 py-2.5 text-sm">
               <p className="font-semibold flex items-center gap-1.5 mb-1">
-                <AlertTriangle size={15} aria-hidden="true" /> No se pudo reconocer con seguridad:
+                <AlertTriangle size={15} aria-hidden="true" /> Esto también se vio, pero no se puede anotar solo:
               </p>
               <ul className="list-disc pl-5 space-y-0.5 text-slate-700 dark:text-slate-300">
                 {dudas.map((d, i) => (
@@ -450,6 +457,8 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, onGuardado 
             >
               {items.map((it) => {
                 const dudoso = (it.confianza ?? 1) < 0.6;
+                const enFoto = vistas.filter((v) => v.idProducto === it.idProducto && v.foto === it.foto);
+                const abierta = mirando === it.idProductoTipoPresentacion;
                 return (
                   <li
                     key={it.idProductoTipoPresentacion}
@@ -469,6 +478,12 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, onGuardado 
                           </span>
                         )}
                       </div>
+                      {enFoto.length > 0 && rutasSubidas[it.foto] && (
+                        <button type="button" aria-expanded={abierta} onClick={() => setMirando(abierta ? null : it.idProductoTipoPresentacion)}
+                          className="min-h-[40px] text-left text-sm underline underline-offset-4">
+                          {abierta ? 'Ocultar la foto' : `Foto ${it.foto + 1}: ${parteDeLaFoto(enFoto[0].caja)}`}
+                        </button>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-1.5">
@@ -503,6 +518,9 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, onGuardado 
                         className="!w-10 !h-10 hover:!text-red-700 dark:hover:!text-red-300"
                       />
                     </div>
+                    {abierta && enFoto.length > 0 && (
+                      <div className="basis-full"><FotoMarcada ruta={rutasSubidas[it.foto]} cajas={enFoto.map((v) => v.caja)} alt={`${it.producto} en la foto ${it.foto + 1}`} /></div>
+                    )}
                   </li>
                 );
               })}

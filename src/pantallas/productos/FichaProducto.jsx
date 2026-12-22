@@ -539,7 +539,8 @@ export default function FichaProducto({
       }
 
       const precio = parsearNumeroEntrada(p.precio);
-      if (precio === null || errorDeNumero(precio)) {
+      // Vacío o 0 = tamaño que existe pero todavía no se vende: se guarda y no aparece en Vender.
+      if (p.precio.trim() && precio !== 0 && (precio === null || errorDeNumero(precio))) {
         nuevos[`pres-${idx}-precio`] = precio > 0 ? errorDeNumero(precio) : 'Ingresá un precio válido.';
       }
 

@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useState } from 'react';
 import { useModulos } from '../context/ModulosContext';
 import { avisar, Cargando, Encabezado, Interruptor } from '../ui';
 
+const IA = lazy(() => import('./ajustes/IA'));
 const Comprobante = lazy(() => import('./ajustes/Comprobante'));
 const Catalogos = lazy(() => import('../components/Catalogos'));
 
@@ -46,14 +47,14 @@ export default function Ajustes() {
   return (
     <div className="flex flex-col h-full min-h-0">
       <Encabezado titulo="Ajustes">
-        <div role="tablist" aria-label="Ajustes" className="flex rounded-md border border-slate-400 dark:border-slate-500 overflow-hidden">
-          {[['modulos', 'Módulos'], ['comprobante', 'Comprobante'], ['listas', 'Categorías y pagos']].map(([id, nombre]) => (
+        <div role="tablist" aria-label="Ajustes" className="flex max-w-[calc(100vw-2rem)] rounded-md border border-slate-400 dark:border-slate-500 overflow-x-auto">
+          {[['modulos', 'Módulos'], ['comprobante', 'Comprobante'], ['listas', 'Categorías y pagos'], ['ia', 'IA']].map(([id, nombre]) => (
             <button key={id} type="button" role="tab" aria-selected={solapa === id} onClick={() => setSolapa(id)}
-              className={`min-h-[44px] px-4 font-medium ${solapa === id ? 'bg-brand-700 text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-700'}`}>{nombre}</button>
+              className={`min-h-[44px] shrink-0 px-3 sm:px-4 font-medium ${solapa === id ? 'bg-brand-700 text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-700'}`}>{nombre}</button>
           ))}
         </div>
       </Encabezado>
-      {solapa === 'modulos' ? <Modulos /> : <div className="flex-1 min-h-0 flex flex-col"><Suspense fallback={<Cargando />}>{solapa === 'comprobante' ? <Comprobante /> : <Catalogos />}</Suspense></div>}
+      {solapa === 'modulos' ? <Modulos /> : <div className="flex-1 min-h-0 flex flex-col"><Suspense fallback={<Cargando />}>{solapa === 'comprobante' ? <Comprobante /> : solapa === 'ia' ? <IA /> : <Catalogos />}</Suspense></div>}
     </div>
   );
 }

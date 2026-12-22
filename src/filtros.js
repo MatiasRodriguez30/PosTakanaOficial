@@ -8,6 +8,14 @@ export const kilosDe = (nombre) => {
 };
 const kilosPtp = (p) => kilosDe(p.tipo_presentacion?.nombreTipoPresentacion);
 
+/** Lo que se puede vender: saca los tamaños sin precio, y el producto que no tiene ninguno. */
+export const tienePrecio = (p) => Number(p?.precio) > 0;
+export const conPrecio = (productos) => productos.flatMap((p) => {
+  const pres = (p.presentaciones || []).filter(tienePrecio);
+  if (!pres.length) return [];
+  return pres.length === p.presentaciones.length ? [p] : [{ ...p, presentaciones: pres }];
+});
+
 export const SIN_FILTROS = { categorias: [], tamanos: 'todo', orden: 'nombre' };
 export const TAMANOS = [['todo', 'Todo'], ['suelto', 'Por kilo'], ['bolsa', 'Bolsas']];
 export const ORDENES = [

@@ -6,7 +6,7 @@ import { buscar, buscarPorCodigo } from '../buscarLocal';
 import { escanear, useLector } from '../escaner';
 import { AuthContext } from '../context/AuthContext';
 import { CartContext } from '../context/CartContext';
-import { cuantosFiltros, entraEnTamano, filtrar, ORDENES, precioPorKilo, SIN_FILTROS } from '../filtros';
+import { conPrecio, cuantosFiltros, entraEnTamano, filtrar, ORDENES, precioPorKilo, SIN_FILTROS, tienePrecio } from '../filtros';
 import { useFlechas } from '../teclado';
 import BarraFiltros from '../ui/BarraFiltros';
 import { ordenarPorBusqueda, useBusquedaInteligente } from '../busqueda';
@@ -48,12 +48,13 @@ function Grande({ producto, presentacion, onAgregar }) {
 }
 
 export default function Precios() {
-  const { productos, categorias, cargando, refrescar } = useCatalogo();
+  const { productos: todos, categorias, cargando, refrescar } = useCatalogo();
+  const productos = useMemo(() => conPrecio(todos), [todos]);
   const { user } = useContext(AuthContext);
   const { addToCart } = useContext(CartContext);
   const [texto, setTexto] = useState('');
   const [elegido, setElegido] = useState(null); // { producto, presentacion }
-  const [desconocido, setDesconocido] = useState('');
+  const [desconocido, setDesconocido] = useState(''); // título del aviso cuando un código no da precio
   const [filtros, setFiltros] = useState(SIN_FILTROS);
   const campo = useRef(null);
   const lista = useRef(null);
@@ -61,9 +62,12 @@ export default function Precios() {
   const consulta = useDeferredValue(texto.trim());
 
   const porCodigo = (codigo) => {
-    const hallado = buscarPorCodigo(productos, codigo);
-    reproducirBeepEscaneo(!!hallado);
-    setTexto(''); setElegido(hallado); setDesconocido(hallado ? '' : codigo);
+    const hallado = buscarPorCodigo(todos, codigo);
+    const sirve = !!hallado && tienePrecio(hallado.presentacion);
+    reproducirBeepEscaneo(sirve);
+    setTexto('');
+    setElegido(sirve ? { producto: conPrecio([hallado.producto])[0], presentacion: hallado.presentacion } : null);
+    setDesconocido(sirve ? '' : hallado ? `${hallado.producto.nombre} ${tamanio(hallado.presentacion)} no tiene precio cargado` : `El código ${codigo} no está cargado`);
   };
   useLector(porCodigo);
 
@@ -97,7 +101,7 @@ export default function Precios() {
     e.preventDefault();
     const q = texto.trim();
     if (!q) return;
-    if (buscarPorCodigo(productos, q) || /^\d{6,}$/.test(q)) porCodigo(q);
+    if (buscarPorCodigo(todos, q) || /^\d{6,}$/.test(q)) porCodigo(q);
     else if (resultados.length) { setElegido(resultados[0]); setTexto(''); }
   };
 
@@ -129,7 +133,7 @@ export default function Precios() {
           )
             : cargando && !productos.length ? <Cargando texto="Trayendo los precios…" />
               : !productos.length ? <MensajeError onReintentar={refrescar}>No hay precios para mostrar. Puede ser la conexión.</MensajeError>
-                : consulta || desconocido || recorriendo ? <Vacio icono={SearchX} titulo={desconocido ? `El código ${desconocido} no está cargado` : consulta ? `Nada con “${consulta}”` : 'Nada con esos filtros'}>Probá con otra palabra o buscalo por la marca.</Vacio>
+                : consulta || desconocido || recorriendo ? <Vacio icono={SearchX} titulo={desconocido || (consulta ? `Nada con “${consulta}”` : 'Nada con esos filtros')}>Probá con otra palabra o buscalo por la marca.</Vacio>
                   : <Vacio icono={ScanBarcode} titulo="Pasá el lector o escribí el nombre">El precio aparece acá, bien grande.</Vacio>}
       </div>
     </div>

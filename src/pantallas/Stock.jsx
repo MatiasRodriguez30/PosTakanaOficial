@@ -15,6 +15,7 @@ import {
 } from '../ui';
 import FilaLugares from './stock/FilaLugares';
 import HojaAdminLugares from './stock/HojaAdminLugares';
+import HojaDondeEsta from './stock/HojaDondeEsta';
 import HojaFotosLugar from './stock/HojaFotosLugar';
 import HojaTraerLugar from './stock/HojaTraerLugar';
 import HojaVerFoto from './stock/HojaVerFoto';
@@ -106,6 +107,7 @@ export default function Stock() {
   const [existencias, setExistencias] = useState([]);
   const [modalFotos, setModalFotos] = useState(false);
   const [modalLugares, setModalLugares] = useState(false);
+  const [modalDonde, setModalDonde] = useState(false);
   const [itemTraslado, setItemTraslado] = useState(null);
   const [fotoVista, setFotoVista] = useState(null);
 
@@ -204,7 +206,7 @@ export default function Stock() {
   }, [porSku]);
 
   useLector(sumarEscaneado, {
-    activo: enConteo && !modalRevisar && !modalBolsa && !itemAjuste && !modalFotos && !modalLugares && !itemTraslado && !fotoVista,
+    activo: enConteo && !modalRevisar && !modalBolsa && !itemAjuste && !modalFotos && !modalLugares && !modalDonde && !itemTraslado && !fotoVista,
   });
 
   const escanearCamara = async () => {
@@ -466,6 +468,9 @@ export default function Stock() {
           <>
             {lugaresActivo && (
               <>
+                <Boton icono={Search} onClick={() => setModalDonde(true)}>
+                  ¿Dónde está?
+                </Boton>
                 <Boton variante="primario" icono={Camera} onClick={() => setModalFotos(true)}>
                   Sacar fotos
                 </Boton>
@@ -861,6 +866,11 @@ export default function Stock() {
 
       {lugaresActivo && (
         <>
+          <HojaDondeEsta
+            abierta={modalDonde}
+            onCerrar={() => setModalDonde(false)}
+            onSacarFotos={() => { setModalDonde(false); setModalFotos(true); }}
+          />
           <HojaFotosLugar
             abierta={modalFotos}
             onCerrar={() => setModalFotos(false)}

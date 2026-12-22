@@ -4,7 +4,7 @@ import { api } from '../api';
 import { useCatalogo } from '../catalogo';
 import { buscar, buscarPorCodigo } from '../buscarLocal';
 import { escanear, useLector } from '../escaner';
-import { filtrar, SIN_FILTROS } from '../filtros';
+import { conPrecio, filtrar, SIN_FILTROS, tienePrecio } from '../filtros';
 import { useFlechas } from '../teclado';
 import { CartContext } from '../context/CartContext';
 import { useModulos } from '../context/ModulosContext';
@@ -14,7 +14,7 @@ import { avisar, Boton, BotonIcono, Cargando, Hoja, MensajeError, Vacio } from '
 import BarraFiltros from '../ui/BarraFiltros';
 import { estaSoloEnOtroLugar } from './stock/helpersLugares';
 import Atajos from './vender/Atajos';
-import Catalogo from './vender/Catalogo';
+import Catalogo, { tamanio } from './vender/Catalogo';
 import Cobro from './vender/Cobro';
 import ElegirCliente from './vender/ElegirCliente';
 import Ticket from './vender/Ticket';
@@ -48,7 +48,8 @@ function useEnOtroLado(activo, version) {
 }
 
 export default function Vender() {
-  const { productos, categorias, mediosPago, cargando, refrescar } = useCatalogo();
+  const { productos: todos, categorias, mediosPago, cargando, refrescar } = useCatalogo();
+  const productos = useMemo(() => conPrecio(todos), [todos]);
   const cart = useContext(CartContext);
   const { activo } = useModulos();
   const [texto, setTexto] = useState('');
@@ -71,13 +72,15 @@ export default function Vender() {
   }, [cart.addToCart]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const porCodigo = useCallback((codigo) => {
-    const hallado = buscarPorCodigo(productos, codigo);
-    reproducirBeepEscaneo(!!hallado);
+    const hallado = buscarPorCodigo(todos, codigo);
+    const vendible = !!hallado && tienePrecio(hallado.presentacion);
+    reproducirBeepEscaneo(vendible);
     if (!hallado) { avisar.error(`El código ${codigo} no está cargado en ningún producto`); return false; }
+    if (!vendible) { avisar.error(`${hallado.producto.nombre} ${tamanio(hallado.presentacion)} no tiene precio: cargáselo en Productos para venderlo`); return false; }
     agregar(hallado.producto, hallado.presentacion);
     avisar(`${hallado.producto.nombre} · ${formatearPesos(hallado.presentacion.precio)}`);
     return true;
-  }, [productos, agregar]);
+  }, [todos, agregar]);
 
   useLector((codigo) => { if (ventana === null || ventana === 'ticket') { setTexto(''); porCodigo(codigo); } });
 
@@ -159,7 +162,7 @@ export default function Vender() {
     e.preventDefault();
     const q = texto.trim();
     if (!q) return;
-    if (buscarPorCodigo(productos, q) || /^\d{6,}$/.test(q)) { setTexto(''); porCodigo(q); return; }
+    if (buscarPorCodigo(todos, q) || /^\d{6,}$/.test(q)) { setTexto(''); porCodigo(q); return; }
     const primero = buscar(productos, q, { limite: 1 })[0];
     const presentacion = primero?.presentacion || (primero?.producto.presentaciones?.length === 1 ? primero.producto.presentaciones[0] : null);
     if (presentacion) { agregar(primero.producto, presentacion); campo.current?.select(); } else if (primero) flechas.alPrimero(); // varios tamaños: se elige con las flechas

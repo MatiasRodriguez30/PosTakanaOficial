@@ -234,6 +234,7 @@ describe('Productos (C1)', () => {
     const dialog = screen.getByRole('dialog');
 
     // Validación al lado del campo si intenta guardar vacío
+    fireEvent.change(within(dialog).getByLabelText('Precio renglón 1'), { target: { value: 'abc' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
     expect(within(dialog).getByText('Escribí el nombre del producto.')).toBeInTheDocument();
     expect(within(dialog).getByText('Ingresá un precio válido.')).toBeInTheDocument();

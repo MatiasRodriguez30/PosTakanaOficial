@@ -1,4 +1,5 @@
 import { claveDiaArgentina, parsearFechaUTC } from '../../formato';
+import { normalizarTexto } from '../../buscarLocal';
 
 const TZ_AR = 'America/Argentina/Buenos_Aires';
 const formatoHoraAR = new Intl.DateTimeFormat('es-AR', {
@@ -114,4 +115,34 @@ export async function achicarImagenEnCliente(file, maxLado = 1600) {
   } catch {
     return file;
   }
+}
+
+// En qué parte de la foto está una caja [ymin, xmin, ymax, xmax] de 0 a 1000: "arriba, a la izquierda".
+export function parteDeLaFoto([y0, x0, y1, x1]) {
+  const y = (y0 + y1) / 2;
+  const x = (x0 + x1) / 2;
+  const alto = y < 340 ? 'arriba' : y > 660 ? 'abajo' : 'a media altura';
+  const ancho = x < 340 ? 'a la izquierda' : x > 660 ? 'a la derecha' : 'en el centro';
+  return `${alto}, ${ancho}`;
+}
+
+const kilosDe = (kg) => (kg ? `${String(kg).replace('.', ',')} kg` : '');
+
+// Junta las bolsas iguales de una misma foto y deja las que coinciden con lo buscado, palabra por palabra.
+export function buscarEnFotos(vistas, consulta) {
+  const limpio = (t) => normalizarTexto(t).replace(/(\d)\s*kg\b/g, '$1kg');
+  const palabras = limpio(consulta).split(/\s+/).filter(Boolean);
+  const grupos = new Map();
+  for (const v of vistas) {
+    const titulo = v.producto || v.texto;
+    const pajar = limpio(`${v.producto || ''} ${v.texto} ${kilosDe(v.kg)}`).split(/[^a-z0-9,]+/);
+    // Un número busca los kilos exactos (15 no es 1,5 ni 150); una palabra, cómo empieza.
+    if (!palabras.every((p) => pajar.some((t) => (/^\d/.test(p) ? t.replace('kg', '') === p.replace('kg', '') : t.startsWith(p.replace(/s$/, '')))))) continue;
+    const clave = `${v.foto}|${v.idProducto || normalizarTexto(v.texto)}|${v.kg || ''}`;
+    if (!grupos.has(clave)) grupos.set(clave, { ...v, clave, titulo, kilos: kilosDe(v.kg), cajas: [], seguro: false });
+    const g = grupos.get(clave);
+    g.cajas.push(v.caja);
+    g.seguro = g.seguro || v.confianza >= 0.6;
+  }
+  return [...grupos.values()].sort((a, b) => Number(b.seguro) - Number(a.seguro) || b.fecha.localeCompare(a.fecha) || a.titulo.localeCompare(b.titulo, 'es'));
 }
