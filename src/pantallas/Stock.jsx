@@ -1,9 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, Boxes, ClipboardCheck, History, PackageOpen, ScanLine, Search, SlidersHorizontal, X,
+  AlertTriangle, Boxes, Camera, ClipboardCheck, History, MapPin, PackageOpen, ScanLine, Search, SlidersHorizontal, X,
 } from 'lucide-react';
 import { api } from '../api';
 import { normalizarTexto } from '../buscarLocal';
+import { AuthContext } from '../context/AuthContext';
+import { ModulosContext } from '../context/ModulosContext';
 import { escanear, useLector } from '../escaner';
 import {
   formatearCantidad, formatearFechaHora, reproducirBeepEscaneo,
@@ -11,6 +13,12 @@ import {
 import {
   avisar, Boton, BotonIcono, Campo, Cargando, Encabezado, Hoja, MensajeError, Vacio,
 } from '../ui';
+import FilaLugares from './stock/FilaLugares';
+import HojaAdminLugares from './stock/HojaAdminLugares';
+import HojaFotosLugar from './stock/HojaFotosLugar';
+import HojaTraerLugar from './stock/HojaTraerLugar';
+import HojaVerFoto from './stock/HojaVerFoto';
+import { estaSoloEnOtroLugar } from './stock/helpersLugares';
 
 // Extrae kilos/unidades de nombres como "15kg", "Bolsa 20 kg", "7,5 kg", "1Kg"
 export function extraerTamano(nombre) {
@@ -89,6 +97,18 @@ export default function Stock() {
   const [movs, setMovs] = useState([]);
   const [cargandoMovs, setCargandoMovs] = useState(false);
 
+  // Módulo "Dónde está cada bolsa" (lugares)
+  const auth = useContext(AuthContext);
+  const modulosCtx = useContext(ModulosContext);
+  const lugaresActivo = Boolean(modulosCtx?.activo?.('lugares'));
+  const esAdmin = auth?.user?.rol === 'admin';
+  const [lugares, setLugares] = useState([]);
+  const [existencias, setExistencias] = useState([]);
+  const [modalFotos, setModalFotos] = useState(false);
+  const [modalLugares, setModalLugares] = useState(false);
+  const [itemTraslado, setItemTraslado] = useState(null);
+  const [fotoVista, setFotoVista] = useState(null);
+
   const mandando = useRef(false);
 
   // Contar lleva un rato: que no se pierda por atender una venta en el medio.
@@ -99,6 +119,24 @@ export default function Stock() {
     } catch { /* sin espacio: el conteo sigue en pantalla */ }
   }, [enConteo, contados]);
 
+  const cargarLugares = useCallback(async () => {
+    if (!lugaresActivo) {
+      setLugares([]);
+      setExistencias([]);
+      return;
+    }
+    try {
+      const [listaLugares, listaExist] = await Promise.all([
+        api.get('/api/lugares'),
+        api.get('/api/lugares/existencias'),
+      ]);
+      setLugares(Array.isArray(listaLugares) ? listaLugares : []);
+      setExistencias(Array.isArray(listaExist) ? listaExist : []);
+    } catch {
+      // Stock principal sigue visible aunque falle el refresco de ubicaciones
+    }
+  }, [lugaresActivo]);
+
   const cargar = useCallback(async () => {
     setCargando(true);
     setError('');
@@ -106,17 +144,39 @@ export default function Stock() {
     try {
       const data = await api.get('/api/stock');
       setItems(Array.isArray(data) ? data : []);
+      if (lugaresActivo) cargarLugares();
     } catch (e) {
       setSinConexion(!!e.sinConexion);
       setError(e.sinConexion ? 'Sin conexión con el servidor.' : (e.message || 'No se pudo cargar el stock.'));
     } finally {
       setCargando(false);
     }
-  }, []);
+  }, [lugaresActivo, cargarLugares]);
 
   useEffect(() => {
     cargar();
   }, [cargar]);
+
+  useEffect(() => {
+    if (!lugaresActivo && filtro === 'solo_otro') setFiltro('todos');
+  }, [lugaresActivo, filtro]);
+
+  const existenciaPorPtp = useMemo(() => {
+    const m = new Map();
+    for (const ex of existencias) m.set(ex.idProductoTipoPresentacion, ex);
+    return m;
+  }, [existencias]);
+
+  const lugarVenta = useMemo(() => lugares.find((l) => l.vende) || null, [lugares]);
+  const otrosLugares = useMemo(() => lugares.filter((l) => !l.vende), [lugares]);
+  const etiquetaSoloOtro =
+    otrosLugares.length === 1
+      ? `Sólo en ${otrosLugares[0].nombre}`
+      : `Sólo fuera de ${lugarVenta?.nombre || 'Negocio'}`;
+  const totalSoloOtro = useMemo(
+    () => items.filter((i) => estaSoloEnOtroLugar(existenciaPorPtp.get(i.idProductoTipoPresentacion))).length,
+    [items, existenciaPorPtp]
+  );
 
   // Mapa rápido por SKU para el escáner
   const porSku = useMemo(() => {
@@ -143,7 +203,9 @@ export default function Stock() {
     });
   }, [porSku]);
 
-  useLector(sumarEscaneado, { activo: enConteo && !modalRevisar && !modalBolsa && !itemAjuste });
+  useLector(sumarEscaneado, {
+    activo: enConteo && !modalRevisar && !modalBolsa && !itemAjuste && !modalFotos && !modalLugares && !itemTraslado && !fotoVista,
+  });
 
   const escanearCamara = async () => {
     try {
@@ -160,6 +222,7 @@ export default function Stock() {
     const filtrados = items.filter((it) => {
       if (filtro === 'faltantes' && !it.falta) return false;
       if (filtro === 'sin_control' && it.stock !== null) return false;
+      if (filtro === 'solo_otro' && !estaSoloEnOtroLugar(existenciaPorPtp.get(it.idProductoTipoPresentacion))) return false;
       if (!q) return true;
       const texto = normalizarTexto(`${it.producto} ${it.presentacion} ${it.sku || ''}`);
       return texto.includes(q);
@@ -172,7 +235,7 @@ export default function Stock() {
       if (a.falta && b.falta && a.stock !== b.stock) return (a.stock ?? 0) - (b.stock ?? 0);
       return a.producto.localeCompare(b.producto, 'es-AR') || a.idProductoTipoPresentacion - b.idProductoTipoPresentacion;
     });
-  }, [items, filtro, busqueda]);
+  }, [items, filtro, busqueda, existenciaPorPtp]);
 
   const totalFaltantes = useMemo(() => items.filter((i) => i.falta).length, [items]);
 
@@ -401,10 +464,22 @@ export default function Stock() {
           </>
         ) : (
           <>
+            {lugaresActivo && (
+              <>
+                <Boton variante="primario" icono={Camera} onClick={() => setModalFotos(true)}>
+                  Sacar fotos
+                </Boton>
+                {esAdmin && (
+                  <Boton icono={MapPin} onClick={() => setModalLugares(true)}>
+                    Lugares
+                  </Boton>
+                )}
+              </>
+            )}
             <Boton icono={PackageOpen} onClick={() => prepararAbrirBolsa()} disabled={productosMulti.length === 0}>
               Abrir bolsa
             </Boton>
-            <Boton variante="primario" icono={ClipboardCheck} onClick={() => { setEnConteo(true); setContados({}); }}>
+            <Boton variante={lugaresActivo ? 'secundario' : 'primario'} icono={ClipboardCheck} onClick={() => { setEnConteo(true); setContados({}); }}>
               Contar stock
             </Boton>
           </>
@@ -450,6 +525,20 @@ export default function Stock() {
               </button>
             ))}
           </div>
+          {lugaresActivo && (
+            <button
+              type="button"
+              aria-pressed={filtro === 'solo_otro'}
+              onClick={() => setFiltro((f) => (f === 'solo_otro' ? 'todos' : 'solo_otro'))}
+              className={`min-h-[40px] px-3 text-sm font-medium rounded-md border transition-colors ${
+                filtro === 'solo_otro'
+                  ? 'border-brand-700 bg-brand-700 text-white'
+                  : 'border-slate-400 dark:border-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700'
+              }`}
+            >
+              {etiquetaSoloOtro} ({totalSoloOtro})
+            </button>
+          )}
         </div>
       </div>
 
@@ -494,6 +583,14 @@ export default function Stock() {
                       {it.sku ? `SKU ${it.sku}` : 'Sin código'}
                       {it.stockMinimo != null ? ` · Mínimo ${formatearCantidad(it.stockMinimo)}` : ''}
                     </p>
+                    {lugaresActivo && !enConteo && (
+                      <FilaLugares
+                        existencia={existenciaPorPtp.get(id)}
+                        lugarVenta={lugarVenta}
+                        onVerFoto={setFotoVista}
+                        onTraer={setItemTraslado}
+                      />
+                    )}
                   </div>
 
                   {enConteo ? (
@@ -761,6 +858,37 @@ export default function Stock() {
           </ul>
         )}
       </Hoja>
+
+      {lugaresActivo && (
+        <>
+          <HojaFotosLugar
+            abierta={modalFotos}
+            onCerrar={() => setModalFotos(false)}
+            lugares={lugares}
+            onGuardado={cargarLugares}
+          />
+          <HojaTraerLugar
+            abierta={!!itemTraslado}
+            onCerrar={() => setItemTraslado(null)}
+            item={itemTraslado}
+            lugarVenta={lugarVenta}
+            onTrasladado={cargarLugares}
+          />
+          {esAdmin && (
+            <HojaAdminLugares
+              abierta={modalLugares}
+              onCerrar={() => setModalLugares(false)}
+              lugares={lugares}
+              onActualizado={cargarLugares}
+            />
+          )}
+          <HojaVerFoto
+            abierta={!!fotoVista}
+            onCerrar={() => setFotoVista(null)}
+            info={fotoVista}
+          />
+        </>
+      )}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 #!/bin/bash
 # Corre celular, tablet y PC a la vez, cada uno en su copia, con su API y sus puertos (más partes saturan el servidor). Uso: e2e/paralelo.sh [spec...]
 raiz=$(cd "$(dirname "$0")/.." && pwd); tmp=$(mktemp -d /tmp/takana-e2e-par-XXXX); n=0; pids=()
+[ -z "$E2E_BACK_DIR" ] && [ -f "$raiz/../back/lugares.py" ] && export E2E_BACK_DIR="$(cd "$raiz/../back" && pwd)"
 for p in celular tablet pc; do
   d=$tmp/$p; mkdir -p "$d"; n=$((n+1))
   tar -C "$raiz" --exclude=./node_modules --exclude=./dist --exclude=./.git --exclude=./android --exclude=./test-results -cf - . | tar -C "$d" -xf -
