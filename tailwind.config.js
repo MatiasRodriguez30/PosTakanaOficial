@@ -19,7 +19,7 @@ export default {
         },
         // Reemplaza al gris azulado de Tailwind: las pantallas viejas toman la paleta sin tocarlas.
         slate: {
-          50: '#f5f6f3', 100: '#eaece6', 200: '#dadcd4', 300: '#c0c4b9', 400: '#80877b',
+          50: '#f5f6f3', 100: '#eaece6', 200: '#dadcd4', 300: '#c0c4b9', 400: '#959d90',
           500: '#646b60', 600: '#4f564c', 700: '#383e37', 800: '#232823', 900: '#171b18', 950: '#0e110f',
         },
         etiqueta: { 100: '#fff3c4', 200: '#ffe78a', 300: '#ffd940', 400: '#ffcb14', 500: '#f0b800', 600: '#c99700' },

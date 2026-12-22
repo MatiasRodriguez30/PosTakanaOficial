@@ -110,18 +110,19 @@ describe('Productos (C1)', () => {
     expect(screen.getByRole('button', { name: 'Sabrosito Gatito' })).toBeInTheDocument();
 
     // Filtros con contador
-    expect(screen.getByRole('button', { name: /Sin código/ })).toHaveTextContent('2');
-    expect(screen.getByRole('button', { name: /Sin categoría/ })).toHaveTextContent('1');
-    expect(screen.getByRole('button', { name: /Sin foto/ })).toHaveTextContent('2');
-    expect(screen.getByRole('button', { name: /Sin costo/ })).toHaveTextContent('2');
+    const filtros = screen.getByRole('group', { name: 'Filtros rápidos' });
+    expect(within(filtros).getByRole('button', { name: /Sin código/ })).toHaveTextContent('2');
+    expect(within(filtros).getByRole('button', { name: /Sin categoría/ })).toHaveTextContent('1');
+    expect(within(filtros).getByRole('button', { name: /Sin foto/ })).toHaveTextContent('2');
+    expect(within(filtros).getByRole('button', { name: /Sin costo/ })).toHaveTextContent('2');
 
     // Filtro rápido Sin categoría deja sólo Sabrosito
-    fireEvent.click(screen.getByRole('button', { name: /Sin categoría/ }));
+    fireEvent.click(within(filtros).getByRole('button', { name: /Sin categoría/ }));
     expect(screen.queryByRole('button', { name: 'Dogui Adulto' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sabrosito Gatito' })).toBeInTheDocument();
 
     // Quita filtro rápido y busca por texto con tipeo
-    fireEvent.click(screen.getByRole('button', { name: /Sin categoría/ }));
+    fireEvent.click(within(filtros).getByRole('button', { name: /Sin categoría/ }));
     const buscador = screen.getByLabelText('Buscar producto por nombre, tamaño o código');
     fireEvent.change(buscador, { target: { value: 'dgoui' } });
     expect(screen.getByRole('button', { name: 'Dogui Adulto' })).toBeInTheDocument();
@@ -151,7 +152,7 @@ describe('Productos (C1)', () => {
     });
 
     renderProductos();
-    const celdaPrecio = await screen.findByRole('button', { name: 'Precio de Dogui Adulto 1Kg' });
+    const celdaPrecio = await screen.findByRole('button', { name: /Precio de Dogui Adulto 1Kg/ });
 
     // Clic -> edita precio -> Enter -> PATCH
     fireEvent.click(celdaPrecio);
@@ -164,7 +165,7 @@ describe('Productos (C1)', () => {
     });
 
     // Escape cancela sin mandar PATCH
-    const celdaCodigo = screen.getByRole('button', { name: 'Código de Dogui Adulto 15kg' });
+    const celdaCodigo = screen.getByRole('button', { name: /Código de Dogui Adulto 15kg/ });
     fireEvent.click(celdaCodigo);
     const inputCod = screen.getByLabelText('Código de Dogui Adulto 15kg');
     fireEvent.change(inputCod, { target: { value: '999999' } });
@@ -172,7 +173,7 @@ describe('Productos (C1)', () => {
     expect(patchSpy).toHaveBeenCalledTimes(1);
 
     // Código repetido -> muestra error claro en la celda SIN perder lo escrito
-    fireEvent.click(screen.getByRole('button', { name: 'Código de Dogui Adulto 15kg' }));
+    fireEvent.click(screen.getByRole('button', { name: /Código de Dogui Adulto 15kg/ }));
     const inputCodDup = screen.getByLabelText('Código de Dogui Adulto 15kg');
     fireEvent.change(inputCodDup, { target: { value: '7790001' } });
     fireEvent.keyDown(inputCodDup, { key: 'Enter' });
@@ -279,7 +280,7 @@ describe('Productos (C1)', () => {
     renderProductos();
     await screen.findByRole('button', { name: 'Dogui Adulto' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Aumento de precios' }));
+    fireEvent.click(screen.getByRole('button', { name: /Aumento/ }));
     const dialog = screen.getByRole('dialog');
 
     // Antes de previsualizar no aparece el botón Aplicar
@@ -339,6 +340,6 @@ describe('Productos (C1)', () => {
 
     expect(screen.getByText(/Sin conexión: podés consultar todos los productos/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Nuevo' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Precio de Dogui Adulto 1Kg' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Precio de Dogui Adulto 1Kg/ })).toBeDisabled();
   });
 });

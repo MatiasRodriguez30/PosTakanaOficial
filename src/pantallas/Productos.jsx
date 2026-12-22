@@ -315,10 +315,13 @@ export default function Productos() {
           icono={Percent}
           disabled={soloLectura || productos.length === 0}
           onClick={() => setModalAumento(true)}
-          aria-label={seleccionados.size > 0 ? `Aumento de precios a ${seleccionados.size} productos` : 'Aumento de precios'}
+          title="Aumento masivo de precios"
           className="!min-h-[38px] md:!min-h-[44px] !px-2.5 md:!px-3 text-xs sm:text-sm"
         >
-          <span><span className="hidden sm:inline">Aumento</span>{seleccionados.size > 0 && ` (${seleccionados.size})`}</span>
+          <span>
+            <span className="sr-only sm:not-sr-only">Aumento</span>
+            {seleccionados.size > 0 && ` (${seleccionados.size})`}
+          </span>
         </Boton>
         <Boton
           variante="secundario"
@@ -326,9 +329,9 @@ export default function Productos() {
           disabled={soloLectura || sinCodigoPresentaciones === 0}
           onClick={() => setModalCompletar(true)}
           title="Cargar códigos de barras faltantes uno por uno"
-          aria-label={`Completar códigos: faltan ${sinCodigoPresentaciones}`}
           className="!min-h-[38px] md:!min-h-[44px] !px-2.5 md:!px-3 text-xs sm:text-sm"
         >
+          <span className="sr-only sm:hidden">Completar códigos</span>
           <span className="hidden lg:inline">Completar códigos</span>
           <span className="hidden sm:inline lg:hidden">Códigos</span>
           {sinCodigoPresentaciones > 0 && (

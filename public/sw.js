@@ -27,5 +27,5 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api') || url.pathname.startsWith('/static')) return;
   const clave = request.mode === 'navigate' ? '/index.html' : request;
-  e.respondWith(caches.open(CACHE).then((c) => c.match(clave)).then((r) => r || fetch(request)));
+  e.respondWith(caches.open(CACHE).then((c) => c.match(clave, { ignoreVary: true })).then((r) => r || fetch(request)));
 });

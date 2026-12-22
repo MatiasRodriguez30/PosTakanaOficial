@@ -274,7 +274,6 @@ function CeldaEditable({
       ref={botonRef}
       type="button"
       data-celda={`${filaIdx}:${colIdx}`}
-      aria-label={etiqueta}
       disabled={deshabilitada}
       onClick={() => iniciarEdicion()}
       onKeyDown={handleKeyDownBoton}
@@ -286,6 +285,7 @@ function CeldaEditable({
           : 'hover:bg-slate-100 dark:hover:bg-slate-700/70 hover:border-slate-300 dark:hover:border-slate-600'
       } ${estado === 'guardado' ? 'bg-brand-50 dark:bg-brand-950/50 border-brand-400 dark:border-brand-600' : ''}`}
     >
+      <span className="sr-only">{etiqueta}: </span>
       {contenido()}
       {estado === 'guardado' && (
         <Check size={14} className="shrink-0 text-brand-700 dark:text-brand-300" aria-label="Guardado" />
@@ -469,7 +469,7 @@ export default function PlanillaProductos({
                         </div>
                       </div>
                     ) : (
-                      <span className="pl-3 text-xs text-slate-400 dark:text-slate-500 select-none">
+                      <span className="pl-3 text-xs text-slate-600 dark:text-slate-400 select-none">
                         ↳ mismo producto
                       </span>
                     )}
