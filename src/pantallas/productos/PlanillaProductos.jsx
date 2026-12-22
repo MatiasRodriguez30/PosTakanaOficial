@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AlertCircle, Check, Copy, Pencil, Trash2 } from 'lucide-react';
 import { getApiUrl } from '../../api';
 import { formatearCantidad, formatearPesos } from '../../formato';
@@ -6,6 +6,7 @@ import { Precio } from '../../ui';
 import {
   calcularMargen,
   construirFilasPlanilla,
+  errorDeNumero,
   nombreCategoriaDe,
   nombrePresentacion,
   ordenarPresentaciones,
@@ -23,7 +24,7 @@ const formatearEditable = (valor, tipo) => {
 function CeldaEditable({
   filaIdx,
   colIdx,
-  valor,
+  valor: valorServidor,
   tipo = 'numero', // 'precio' | 'numero' | 'texto'
   etiqueta,
   placeholder = '—',
@@ -39,6 +40,12 @@ function CeldaEditable({
   const inputRef = useRef(null);
   const timerOkRef = useRef(null);
   const cancelarRef = useRef(false);
+  const seleccionarRef = useRef(false);
+  const guardandoRef = useRef(false); // al bloquearse, el campo dispara blur: sin esto guarda dos veces
+  // Lo recién guardado se muestra ya, mientras el catálogo se refresca por detrás.
+  const [recien, setRecien] = useState(undefined);
+  useEffect(() => setRecien(undefined), [valorServidor]);
+  const valor = recien === undefined ? valorServidor : recien;
 
   useEffect(() => () => clearTimeout(timerOkRef.current), []);
 
@@ -48,15 +55,19 @@ function CeldaEditable({
     setMensajeError('');
     setEstado('reposo');
     setBorrador(textoInicial !== null ? textoInicial : formatearEditable(valor, tipo));
+    seleccionarRef.current = textoInicial === null;
     setEditando(true);
-    requestAnimationFrame(() => {
-      if (!inputRef.current) return;
-      inputRef.current.focus();
-      if (textoInicial === null) inputRef.current.select();
-    });
   };
 
-  const confirmar = async (siguienteMov = null) => {
+  // Enfoca antes de pintar: si no, escribiendo rápido se pierde una tecla.
+  useLayoutEffect(() => {
+    if (!editando || !inputRef.current) return;
+    inputRef.current.focus();
+    if (seleccionarRef.current) inputRef.current.select();
+  }, [editando]);
+
+  const confirmar = async (siguienteMov = null, porBlur = false) => {
+    if (guardandoRef.current || (porBlur && estado === 'error')) return;
     if (cancelarRef.current) {
       cancelarRef.current = false;
       return;
@@ -84,33 +95,38 @@ function CeldaEditable({
         valorEnviar = null;
       } else {
         const parsed = parsearNumeroEntrada(limpio);
-        if (!Number.isFinite(parsed) || parsed < 0) {
+        const malo = errorDeNumero(parsed);
+        if (malo) {
           setEstado('error');
-          setMensajeError('Número inválido');
+          setMensajeError(malo);
           return;
         }
         valorEnviar = parsed;
       }
     }
 
+    guardandoRef.current = true;
     setEstado('guardando');
     setMensajeError('');
     try {
       await onGuardar(valorEnviar);
+      setRecien(valorEnviar);
       setEditando(false);
       setEstado('guardado');
       clearTimeout(timerOkRef.current);
       timerOkRef.current = setTimeout(() => setEstado('reposo'), 1600);
       if (siguienteMov) {
         onNavegar(filaIdx, colIdx, siguienteMov);
-      } else {
+      } else if (!porBlur) {
         requestAnimationFrame(() => botonRef.current?.focus());
       }
     } catch (e) {
       // Mantiene lo escrito en el input para que no se pierda y muestra el error claro
       setEstado('error');
       setMensajeError(e?.message || 'No se pudo guardar');
-      requestAnimationFrame(() => inputRef.current?.focus());
+      if (!porBlur) requestAnimationFrame(() => inputRef.current?.focus());
+    } finally {
+      guardandoRef.current = false;
     }
   };
 
@@ -147,7 +163,7 @@ function CeldaEditable({
   };
 
   const handleKeyDownBoton = (e) => {
-    if (e.key === 'Enter' || e.key === 'F2') {
+    if (e.key === 'Enter') {
       e.preventDefault();
       iniciarEdicion();
       return;
@@ -188,7 +204,8 @@ function CeldaEditable({
             aria-label={etiqueta}
             aria-invalid={estado === 'error' ? true : undefined}
             aria-busy={estado === 'guardando' ? true : undefined}
-            disabled={estado === 'guardando'}
+            readOnly={estado === 'guardando'}
+            data-lector-propio
             value={borrador}
             onChange={(e) => {
               setBorrador(e.target.value);
@@ -198,7 +215,7 @@ function CeldaEditable({
               }
             }}
             onKeyDown={handleKeyDownInput}
-            onBlur={() => confirmar(null)}
+            onBlur={() => confirmar(null, true)}
             className={`w-full h-9 px-2 rounded border text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 focus:outline-none focus:ring-2 ${
               tipo === 'texto' ? 'font-mono' : 'text-right tabular-nums'
             } ${

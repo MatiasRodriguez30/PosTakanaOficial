@@ -37,6 +37,7 @@ const normalizarDesdeCache = (guardado) => {
 };
 
 let estado = null;
+let otraVuelta = null;
 let promesaEnVuelo = null;
 let iniciado = false;
 let ultimaActualizacionMs = 0;
@@ -93,7 +94,13 @@ export const obtenerCatalogoEnMemoria = () => asegurarEstado();
 
 // Refresca el catálogo desde el servidor. Si ya hay un pedido en vuelo,
 // devuelve la misma promesa para que múltiples componentes compartan un único request.
-export const refrescarCatalogo = () => {
+// Después de guardar un cambio va { trasCambio: true }: el pedido en vuelo pudo salir
+// antes del cambio, así que se hace otro apenas termine en vez de reusar ese.
+export const refrescarCatalogo = ({ trasCambio = false } = {}) => {
+  if (promesaEnVuelo && trasCambio === true) {
+    otraVuelta ??= promesaEnVuelo.then(() => { otraVuelta = null; return refrescarCatalogo(); });
+    return otraVuelta;
+  }
   if (promesaEnVuelo) return promesaEnVuelo;
 
   const actual = asegurarEstado();
@@ -237,6 +244,7 @@ export const resetearCatalogo = () => {
   desactivarListenersGlobales();
   estado = null;
   promesaEnVuelo = null;
+  otraVuelta = null;
   iniciado = false;
   ultimaActualizacionMs = 0;
   suscriptoresActivos = 0;

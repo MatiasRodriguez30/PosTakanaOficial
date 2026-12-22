@@ -5,7 +5,7 @@ import { buscar } from '../../buscarLocal';
 import { escanear } from '../../escaner';
 import { reproducirBeepEscaneo } from '../../formato';
 import { avisar, Boton, BotonIcono, Campo, Hoja } from '../../ui';
-import { ordenarPresentaciones, parsearNumeroEntrada } from './helpers';
+import { errorDeNumero, ordenarPresentaciones, parsearNumeroEntrada } from './helpers';
 
 const crearRenglonVacio = (presentaciones = [], skuInicial = '') => ({
   _uid: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
@@ -86,6 +86,8 @@ export default function FichaProducto({
     const base = producto || duplicarDe;
     if (base) {
       const pres = ordenarPresentaciones(base.presentaciones).map((p) => ({
+        _costoAntes: costosMap?.get(p.id) != null,
+        _minimoAntes: stockMap?.get(p.id)?.stockMinimo != null,
         _uid: `ptp-${p.id ?? p.codTipoPresentacion}-${Math.random().toString(36).slice(2)}`,
         codTipoPresentacion: String(p.codTipoPresentacion),
         precio: p.precio != null ? String(p.precio).replace('.', ',') : '',
@@ -320,8 +322,8 @@ export default function FichaProducto({
       }
 
       const precio = parsearNumeroEntrada(p.precio);
-      if (precio === null || !Number.isFinite(precio) || precio < 0) {
-        nuevos[`pres-${idx}-precio`] = 'Ingresá un precio válido.';
+      if (precio === null || errorDeNumero(precio)) {
+        nuevos[`pres-${idx}-precio`] = precio > 0 ? errorDeNumero(precio) : 'Ingresá un precio válido.';
       }
 
       if (verCostos && p.costo.trim()) {
@@ -361,10 +363,9 @@ export default function FichaProducto({
               precio: parsearNumeroEntrada(p.precio) ?? 0,
               sku: p.sku.trim() || null,
             };
-            if (verCostos && p.costo.trim()) item.costo = parsearNumeroEntrada(p.costo);
-            if (verStock && p.stockMinimo.trim()) {
-              item.stockMinimo = parsearNumeroEntrada(p.stockMinimo);
-            }
+            // Vaciado a propósito = borrar el dato. Si nunca se cargó no se manda nada.
+            if (verCostos && (p.costo.trim() || p._costoAntes)) item.costo = parsearNumeroEntrada(p.costo);
+            if (verStock && (p.stockMinimo.trim() || p._minimoAntes)) item.stockMinimo = parsearNumeroEntrada(p.stockMinimo);
             return item;
           })
         )

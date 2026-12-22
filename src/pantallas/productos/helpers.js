@@ -45,6 +45,13 @@ export const parsearNumeroEntrada = (texto) => {
   return Number.isFinite(n) ? n : NaN;
 };
 
+// Un lector apuntado a la celda equivocada escribe "7790001234567" como precio.
+export const PRECIO_MAXIMO = 9_999_999;
+export const errorDeNumero = (n) => {
+  if (!Number.isFinite(n) || n < 0) return 'Número inválido';
+  return n > PRECIO_MAXIMO ? 'Demasiado grande: ¿no será un código?' : '';
+};
+
 export const cumpleFiltroRapido = (producto, filtro, costosMap) => {
   const pres = producto.presentaciones || [];
   switch (filtro) {

@@ -154,3 +154,16 @@ describe('catalogo.js', () => {
     unmount();
   });
 });
+
+describe('refrescarCatalogo tras un cambio', () => {
+  it('no reusa el pedido que salió antes del cambio', async () => {
+    const { api } = await import('./api');
+    const { refrescarCatalogo, resetearCatalogo } = await import('./catalogo');
+    resetearCatalogo();
+    let pedidos = 0;
+    const espia = vi.spyOn(api, 'get').mockImplementation(async (url) => { if (url === '/api/productos') pedidos += 1; return []; });
+    await Promise.all([refrescarCatalogo(), refrescarCatalogo(), refrescarCatalogo({ trasCambio: true }), refrescarCatalogo({ trasCambio: true })]);
+    expect(pedidos).toBe(2);
+    espia.mockRestore();
+  });
+});

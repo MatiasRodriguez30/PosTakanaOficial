@@ -102,6 +102,12 @@ export function useLector(onCodigo, { activo = true, maxIntervaloMs = 40, minLar
 
       if (TECLAS_MODIFICADORAS.has(e.key)) return;
 
+      // El campo enfocado se encarga solo de lo que mande el lector (celdas de la planilla).
+      if (e.target?.closest?.('[data-lector-propio]')) {
+        limpiar();
+        return;
+      }
+
       const ahora = Date.now();
 
       if (e.key === 'Enter') {

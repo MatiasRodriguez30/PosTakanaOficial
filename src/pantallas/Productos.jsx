@@ -118,8 +118,7 @@ export default function Productos() {
   }, [cargarExtras, productos.length]);
 
   const refrescarTodo = useCallback(async () => {
-    await refrescar();
-    await cargarExtras();
+    await Promise.all([refrescar({ trasCambio: true }), cargarExtras()]);
   }, [refrescar, cargarExtras]);
 
   // Atajo F2 para enfocar el buscador
@@ -212,7 +211,7 @@ export default function Productos() {
       `/api/productos/${producto.id}/presentaciones/${presentacion.codTipoPresentacion}`,
       cambios
     );
-    await refrescarTodo();
+    refrescarTodo(); // sin esperar: la celda ya muestra lo guardado y se sigue tipeando
   };
 
   // Baja directa sin ventana de confirmación + aviso con "Deshacer"
