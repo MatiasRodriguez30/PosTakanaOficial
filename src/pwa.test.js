@@ -97,6 +97,21 @@ describe('PWA: manifest, registrarSW y sw.js', () => {
     }
   });
 
+  it('al abrir usa la versión que ya estaba lista y busca otra al volver a la app', async () => {
+    const postMessage = vi.fn();
+    const update = vi.fn().mockResolvedValue();
+    const registro = { waiting: { postMessage }, update, addEventListener: vi.fn() };
+    Object.defineProperty(navigator, 'serviceWorker', {
+      value: { register: vi.fn().mockResolvedValue(registro), controller: {}, addEventListener: vi.fn() },
+      configurable: true,
+    });
+    await registrarSW();
+    expect(postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+    expect(update).not.toHaveBeenCalled();
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
   it('public/sw.js guarda la versión entera, no toca /api ni /static y no mezcla versiones', async () => {
     const swCode = fs.readFileSync(path.resolve(process.cwd(), 'public/sw.js'), 'utf8')
       .replace("'desarrollo'", "'v2'")

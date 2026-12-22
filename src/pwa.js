@@ -4,6 +4,7 @@
 //   automáticamente (para no interrumpir una venta en curso).
 
 export const EVENTO_ACTUALIZACION_SW = 'takana-sw-actualizacion';
+const CADA_CUANTO_BUSCA = 30 * 60 * 1000;
 
 export const esEntornoCapacitor = async () => {
   if (typeof window === 'undefined') return false;
@@ -46,9 +47,16 @@ export async function registrarSW({ onActualizacion } = {}) {
       navigator.serviceWorker.addEventListener?.('controllerchange', () => window.location.reload(), { once: true });
     }
 
+    // Si al abrir ya hay una versión lista, se usa directo: el ticket está guardado
+    // en el equipo y todavía no se empezó a hacer nada.
     if (registro.waiting && navigator.serviceWorker.controller) {
-      avisarVersionNueva();
+      aplicarActualizacionSW(registro);
     }
+
+    // La app suele quedar abierta días en el celular: sin esto no se entera nunca.
+    const buscar = () => { if (document.visibilityState === 'visible') registro.update?.()?.catch?.(() => {}); };
+    document.addEventListener('visibilitychange', buscar);
+    setInterval(buscar, CADA_CUANTO_BUSCA);
 
     registro.addEventListener('updatefound', () => {
       const nuevo = registro.installing;
