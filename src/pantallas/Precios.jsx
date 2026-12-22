@@ -1,6 +1,6 @@
 import React, { useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { ScanBarcode, ScanLine, Search, SearchX, X } from 'lucide-react';
-import { getApiUrl } from '../api';
+import { FotoProducto } from '../fotos';
 import { useCatalogo } from '../catalogo';
 import { buscar, buscarPorCodigo } from '../buscarLocal';
 import { escanear, useLector } from '../escaner';
@@ -23,7 +23,7 @@ function Grande({ producto, presentacion, onAgregar }) {
   return (
     <article className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-5 md:p-7">
       <div className="flex items-start gap-4">
-        {producto.imgUrlProducto && <img src={`${getApiUrl()}${producto.imgUrlProducto}`} alt="" onError={(e) => { e.currentTarget.hidden = true; }} className="w-20 h-20 md:w-28 md:h-28 rounded object-cover shrink-0" />}
+        <FotoProducto url={producto.imgUrlProducto} className="w-20 h-20 md:w-28 md:h-28 rounded object-contain bg-white shrink-0" />
         <h2 className="text-2xl md:text-4xl font-bold leading-tight [overflow-wrap:anywhere]">{producto.nombre}</h2>
       </div>
       {!lista.length && <p className="mt-4 text-lg">Sin precio cargado</p>}

@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useContext, useEffect, useState } from 'react';
 import {
-  BarChart3, Bot, Boxes, LogOut, Menu, Moon, Package, ReceiptText, Search, Settings, ShoppingBasket, Sun, Truck, Users, Volume2, VolumeX, Wallet,
+  BarChart3, Bot, Boxes, Image, ImageOff, LogOut, Menu, Moon, Package, ReceiptText, Search, Settings, ShoppingBasket, Sun, Truck, Users, Volume2, VolumeX, Wallet,
 } from 'lucide-react';
 import { AuthContext, AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
@@ -8,6 +8,7 @@ import { ModulosProvider, useModulos } from './context/ModulosContext';
 import Login from './components/Login';
 import EstadoConexion from './components/EstadoConexion';
 import { leerVentasPendientes } from './sinConexion';
+import { guardarAhorro, useAhorro } from './fotos';
 import { guardarSonidoEscaneo, leerSonidoEscaneo } from './formato';
 import { traerComprobante } from './comprobante';
 import { ir, useRuta } from './ruta';
@@ -50,6 +51,7 @@ function Principal() {
   const ruta = useRuta();
   const [oscuro, alternarTema] = useTema();
   const [sonido, setSonido] = useState(leerSonidoEscaneo);
+  const ahorro = useAhorro();
   const [menu, setMenu] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
 
@@ -81,10 +83,12 @@ function Principal() {
 
   const abrir = (id) => { setMenu(false); ir(id); };
   const cambiarSonido = () => { guardarSonidoEscaneo(!sonido); setSonido(!sonido); };
+  const cambiarAhorro = () => { guardarAhorro(!ahorro); avisar(ahorro ? 'Este equipo vuelve a mostrar las fotos' : 'Ahorro de datos: este equipo no baja las fotos de productos'); };
   const pedirSalida = () => { setMenu(false); if (pendientes) setSaliendo(true); else logout(); };
 
   const herramientas = [
     { nombre: sonido ? 'Silenciar lector' : 'Activar sonido', icono: sonido ? Volume2 : VolumeX, accion: cambiarSonido },
+    { nombre: ahorro ? 'Mostrar fotos' : 'Ahorrar datos', icono: ahorro ? ImageOff : Image, accion: cambiarAhorro },
     { nombre: oscuro ? 'Tema claro' : 'Tema oscuro', icono: oscuro ? Sun : Moon, accion: alternarTema },
     { nombre: 'Cerrar sesión', icono: LogOut, accion: pedirSalida },
   ];

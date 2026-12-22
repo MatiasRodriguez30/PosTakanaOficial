@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AlertCircle, Check, Copy, Pencil, Trash2 } from 'lucide-react';
-import { getApiUrl } from '../../api';
+import { FotoProducto } from '../../fotos';
 import { formatearCantidad, formatearPesos, redondearCentavos } from '../../formato';
 import { avisar, Precio } from '../../ui';
 import {
@@ -759,17 +759,7 @@ export default function PlanillaProductos({
                   <td className="px-3 py-1.5 align-middle">
                     {esPrimeraDelProducto ? (
                       <div className="flex items-center gap-2.5 min-w-0">
-                        {producto.imgUrlProducto && (
-                          <img
-                            src={`${getApiUrl()}${producto.imgUrlProducto}`}
-                            alt=""
-                            loading="lazy"
-                            onError={(e) => {
-                              e.currentTarget.hidden = true;
-                            }}
-                            className="w-8 h-8 rounded object-cover shrink-0 bg-slate-100"
-                          />
-                        )}
+                        <FotoProducto url={producto.imgUrlProducto} className="w-8 h-8 rounded object-contain shrink-0 bg-white" />
                         <div className="min-w-0 flex-1">
                           <button
                             type="button"
@@ -975,17 +965,7 @@ export default function PlanillaProductos({
                 onClick={() => onAbrirFicha(producto)}
                 className="flex-1 min-w-0 flex items-start gap-3 px-3 py-3 text-left active:bg-slate-100 dark:active:bg-slate-700/70"
               >
-                {producto.imgUrlProducto && (
-                  <img
-                    src={`${getApiUrl()}${producto.imgUrlProducto}`}
-                    alt=""
-                    loading="lazy"
-                    onError={(e) => {
-                      e.currentTarget.hidden = true;
-                    }}
-                    className="w-11 h-11 rounded object-cover shrink-0 bg-slate-100 mt-0.5"
-                  />
-                )}
+                <FotoProducto url={producto.imgUrlProducto} className="w-11 h-11 rounded object-contain shrink-0 bg-white mt-0.5" />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline justify-between gap-2">
                     <p className="font-semibold text-slate-900 dark:text-slate-100 leading-snug [overflow-wrap:anywhere]">

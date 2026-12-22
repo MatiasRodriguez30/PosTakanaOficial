@@ -1,17 +1,12 @@
 import React, { useState } from 'react';
 import { Package, ScanLine, Loader2, AlertCircle } from 'lucide-react';
-import { api, getApiUrl } from '../api';
+import { api } from '../api';
+import { FotoProducto } from '../fotos';
 import { formatearPesos, reproducirBeepEscaneo } from '../formato';
 
 export default function TarjetaProductoIA({ producto, onSolicitarEscaneo, onSkuActualizado }) {
   const [guardandoCod, setGuardandoCod] = useState(null);
   const [errorSku, setErrorSku] = useState('');
-
-  const imgSrc = producto.imgUrlProducto
-    ? producto.imgUrlProducto.startsWith('http')
-      ? producto.imgUrlProducto
-      : `${getApiUrl()}${producto.imgUrlProducto}`
-    : null;
 
   const guardarSku = async (codTipoPresentacion, codigo) => {
     const limpio = (codigo || '').trim();
@@ -37,17 +32,11 @@ export default function TarjetaProductoIA({ producto, onSolicitarEscaneo, onSkuA
   return (
     <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-900/60 p-3 space-y-2.5">
       <div className="flex items-start gap-3">
-        {imgSrc ? (
-          <img
-            src={imgSrc}
-            alt={producto.nombre}
-            className="w-11 h-11 rounded-md object-cover border border-slate-200 dark:border-slate-700 shrink-0 bg-white dark:bg-slate-800"
-          />
-        ) : (
+        <FotoProducto url={producto.imgUrlProducto} alt={producto.nombre} className="w-11 h-11 rounded-md object-contain border border-slate-200 dark:border-slate-700 shrink-0 bg-white">
           <div className="w-11 h-11 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center justify-center shrink-0">
             <Package size={18} className="text-slate-400" />
           </div>
-        )}
+        </FotoProducto>
 
         <div className="min-w-0 flex-1">
           <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-snug">

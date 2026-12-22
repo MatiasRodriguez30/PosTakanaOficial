@@ -67,56 +67,6 @@ export function estaSoloEnOtroLugar(existencia) {
   return enVenta <= 0 && enOtros > 0;
 }
 
-// Achica una foto en el navegador a maxLado px antes de subirla (ahorra datos móviles).
-// En entornos sin canvas funcional (p. ej. jsdom), devuelve el File original sin fallar.
-export async function achicarImagenEnCliente(file, maxLado = 1600) {
-  if (!file || typeof document === 'undefined') return file;
-  if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent || '')) return file;
-  try {
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext?.('2d');
-    if (!ctx) return file;
-
-    const url = URL.createObjectURL(file);
-    try {
-      const img = await new Promise((resolve, reject) => {
-        const el = new Image();
-        const timer = setTimeout(() => reject(new Error('timeout')), 5000);
-        el.onload = () => {
-          clearTimeout(timer);
-          resolve(el);
-        };
-        el.onerror = (err) => {
-          clearTimeout(timer);
-          reject(err);
-        };
-        el.src = url;
-      });
-      const w = img.naturalWidth || img.width;
-      const h = img.naturalHeight || img.height;
-      if (!w || !h) return file;
-      const escala = Math.min(1, maxLado / Math.max(w, h));
-      const nw = Math.max(1, Math.round(w * escala));
-      const nh = Math.max(1, Math.round(h * escala));
-
-      canvas.width = nw;
-      canvas.height = nh;
-      ctx.drawImage(img, 0, 0, nw, nh);
-
-      const blob = await new Promise((resolve) => {
-        canvas.toBlob((b) => resolve(b), 'image/webp', 0.82);
-      });
-      if (!blob) return file;
-      const nombreBase = (file.name || 'foto').replace(/\.[^.]+$/, '');
-      return new File([blob], `${nombreBase}.webp`, { type: blob.type || 'image/webp' });
-    } finally {
-      URL.revokeObjectURL(url);
-    }
-  } catch {
-    return file;
-  }
-}
-
 // En qué parte de la foto está una caja [ymin, xmin, ymax, xmax] de 0 a 1000: "arriba, a la izquierda".
 export function parteDeLaFoto([y0, x0, y1, x1]) {
   const y = (y0 + y1) / 2;
@@ -146,3 +96,22 @@ export function buscarEnFotos(vistas, consulta) {
   }
   return [...grupos.values()].sort((a, b) => Number(b.seguro) - Number(a.seguro) || b.fecha.localeCompare(a.fecha) || a.titulo.localeCompare(b.titulo, 'es'));
 }
+
+const cuanto = (n) => String(n).replace('.', ',');
+
+// Qué se movió en un estante desde su última foto: ["vendiste 1 Sabrositos 15kg (quedan 3)", …]
+export function cambiosDeEstante({ contenido = [] }) {
+  return contenido.filter((c) => c.seMovio).map((c) => {
+    const que = `${c.producto} ${c.presentacion}`;
+    // Si está en dos estantes no se sabe de cuál salió: no se promete cuántas quedan en éste.
+    const cola = c.tambienEn.length ? `(también está en ${c.tambienEn.join(' y ')})` : `(quedan ${cuanto(c.quedan)})`;
+    if (c.vendidas > 0) return `vendiste ${cuanto(c.vendidas)} ${que} ${cola}`;
+    if (c.entraron > 0) return `entraron ${cuanto(c.entraron)} ${que}`;
+    return `se movió ${que}`;
+  });
+}
+
+// Lo que tendría que haber en el estante según su última foto y lo que se vendió después.
+export const loQueHabia = (estante) => (estante?.contenido || []).filter((c) => c.quedan > 0).map((c) => ({
+  idProductoTipoPresentacion: c.idProductoTipoPresentacion, id: c.idProductoTipoPresentacion, idProducto: c.idProducto, producto: c.producto, presentacion: c.presentacion, cantidad: c.quedan, confianza: 1,
+}));

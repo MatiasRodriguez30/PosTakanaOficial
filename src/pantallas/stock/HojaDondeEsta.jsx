@@ -4,6 +4,7 @@ import { api } from '../../api';
 import { buscarPorCodigo } from '../../buscarLocal';
 import { useCatalogo } from '../../catalogo';
 import { useLector } from '../../escaner';
+import { useAhorro } from '../../fotos';
 import { avisar, Boton, Cargando, Hoja, MensajeError, Vacio } from '../../ui';
 import FotoMarcada from './FotoMarcada';
 import { buscarEnFotos, esDatoViejo, formatearVisto, parteDeLaFoto } from './helpersLugares';
@@ -17,6 +18,7 @@ export default function HojaDondeEsta({ abierta, onCerrar, onSacarFotos }) {
 
 function Buscador({ onCerrar, onSacarFotos }) {
   const { productos } = useCatalogo();
+  const ahorro = useAhorro(); // ahorrando datos, la foto se baja recién al tocar el resultado
   const [vistas, setVistas] = useState(null);
   const [error, setError] = useState('');
   const [texto, setTexto] = useState('');
@@ -36,7 +38,7 @@ function Buscador({ onCerrar, onSacarFotos }) {
   });
 
   const halladas = useMemo(() => buscarEnFotos(vistas || [], texto), [vistas, texto]);
-  const abiertaClave = elegida === undefined ? (texto.trim() ? halladas[0]?.clave : null) : elegida;
+  const abiertaClave = elegida === undefined ? (texto.trim() && !ahorro ? halladas[0]?.clave : null) : elegida;
 
   return (
     <Hoja abierta onCerrar={onCerrar} titulo="¿Dónde está?" ancho="40rem">
@@ -60,7 +62,7 @@ function Buscador({ onCerrar, onSacarFotos }) {
             <ul aria-label="Dónde se vio" className="divide-y divide-slate-200 dark:divide-slate-700 border-y border-slate-200 dark:border-slate-700">
               {halladas.slice(0, TOPE).map((g) => {
                 const vista = g.clave === abiertaClave;
-                const lugar = `${g.lugar}, foto ${g.nroFoto}: ${parteDeLaFoto(g.cajas[0])}`;
+                const lugar = `${g.lugar}${g.estante ? `, ${g.estante}` : ''}, foto ${g.nroFoto}: ${parteDeLaFoto(g.cajas[0])}`;
                 return (
                   <li key={g.clave}>
                     <button type="button" aria-expanded={vista} onClick={() => setElegida(vista ? null : g.clave)} className="w-full min-h-[56px] py-2.5 flex items-center gap-3 text-left hover:bg-slate-100 dark:hover:bg-slate-700">

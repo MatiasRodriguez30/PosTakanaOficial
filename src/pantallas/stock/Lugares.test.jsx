@@ -319,6 +319,7 @@ describe('HojaFotosLugar', () => {
           { idProductoTipoPresentacion: 101, cantidad: 3 },
         ],
         completa: true,
+        codEstante: null,
         fotos: ['/static/uploads/revisiones/rev1.webp'],
       });
     });
@@ -365,6 +366,7 @@ describe('HojaFotosLugar', () => {
       expect(api.post).toHaveBeenCalledWith('/api/lugares/1/revision', {
         items: [{ idProductoTipoPresentacion: 101, cantidad: 1 }],
         completa: false,
+        codEstante: null,
         fotos: [],
       });
     });

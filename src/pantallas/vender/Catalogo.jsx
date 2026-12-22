@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import { getApiUrl } from '../../api';
+import { FotoProducto } from '../../fotos';
 import { entraEnTamano, kilosDe, precioPorKilo } from '../../filtros';
 import { formatearPesos } from '../../formato';
 
@@ -20,9 +20,7 @@ const entero = (valor) => formatearPesos(valor).replace(/,00$/, '');
 const Producto = memo(function Producto({ producto, enTicket, onAgregar, stock, enOtroLado, tamanos, porKilo }) {
   return (
     <li className="flex gap-3 px-3 py-2.5 bg-white dark:bg-slate-800 border-b md:border md:rounded-lg border-slate-200 dark:border-slate-700">
-      {producto.imgUrlProducto && (
-        <img src={`${getApiUrl()}${producto.imgUrlProducto}`} alt="" loading="lazy" onError={(e) => { e.currentTarget.hidden = true; }} width="56" height="56" className="w-14 h-14 rounded object-cover shrink-0 bg-slate-100" />
-      )}
+      <FotoProducto url={producto.imgUrlProducto} width="56" height="56" className="w-14 h-14 rounded object-contain shrink-0 bg-white" />
       <div className={`min-w-0 flex-1 ${producto.presentaciones?.length === 1 ? 'flex items-center gap-3 md:block' : ''}`}>
         <h3 className="flex-1 font-semibold leading-snug [overflow-wrap:anywhere]">{producto.nombre}</h3>
         <div className={`flex flex-wrap gap-2 ${producto.presentaciones?.length === 1 ? 'shrink-0 md:mt-1.5' : 'mt-1.5'}`}>

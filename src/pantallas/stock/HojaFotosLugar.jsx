@@ -7,16 +7,19 @@ import { buscar, buscarPorCodigo } from '../../buscarLocal';
 import { useCatalogo } from '../../catalogo';
 import { useLector } from '../../escaner';
 import { reproducirBeepEscaneo } from '../../formato';
+import { achicarImagenEnCliente } from '../../fotos';
 import { avisar, Boton, BotonIcono, Hoja, MensajeError } from '../../ui';
+import ElegirEstante from './ElegirEstante';
 import FotoMarcada from './FotoMarcada';
-import { achicarImagenEnCliente, guardarUltimoLugar, leerUltimoLugar, parteDeLaFoto } from './helpersLugares';
+import { guardarUltimoLugar, leerUltimoLugar, loQueHabia, parteDeLaFoto } from './helpersLugares';
 
 const MAX_FOTOS = 6;
 
-export default function HojaFotosLugar({ abierta, onCerrar, lugares, onGuardado }) {
+export default function HojaFotosLugar({ abierta, onCerrar, lugares, estantes = [], esAdmin = false, onGuardado }) {
   const { productos } = useCatalogo();
 
   const [codLugar, setCodLugar] = useState(null);
+  const [codEstante, setCodEstante] = useState(undefined); // null = todo el lugar; undefined = falta elegir
   const [paso, setPaso] = useState('fotos'); // 'fotos' | 'analizando' | 'revisar'
   const [fotosLocales, setFotosLocales] = useState([]); // [{ id, file, url }]
   const [rutasSubidas, setRutasSubidas] = useState([]); // ['/static/uploads/revisiones/...']
@@ -54,9 +57,19 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, onGuardado 
     [lugares, codLugar]
   );
 
+  const estantesLugar = useMemo(() => estantes.filter((e) => e.codLugar === lugarActual?.codLugar), [estantes, lugarActual]);
+  const estante = estantesLugar.find((e) => e.codEstante === codEstante) || null;
+  const faltaEstante = estantesLugar.length > 0 && !estante && codEstante !== null;
+  const destino = estante?.nombre || lugarActual?.nombre || 'este lugar';
+
+  // Lo reconocido es de un lugar o estante: si se cambia, no puede quedar anotado en el otro.
+  const olvidarReconocido = () => { setItems([]); setRutasSubidas([]); setDudas([]); setVistas([]); setCompleta(false); };
+  const elegirEstante = (cod) => {
+    if (cod !== codEstante) olvidarReconocido();
+    setCodEstante(cod);
+  };
   const elegirLugar = (cod) => {
-    // Lo reconocido es de un lugar: si se cambia, no puede quedar anotado en el otro.
-    if (cod !== codLugar) { setItems([]); setRutasSubidas([]); setDudas([]); setVistas([]); setCompleta(false); }
+    if (cod !== codLugar) { olvidarReconocido(); setCodEstante(undefined); }
     setCodLugar(cod);
     guardarUltimoLugar(cod);
   };
@@ -75,6 +88,7 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, onGuardado 
     setErrorGuardar('');
     setBusqueda('');
     setPaso('fotos');
+    setCodEstante(undefined);
     onCerrar();
   };
 
@@ -135,6 +149,10 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, onGuardado 
       }
 
       const propuestos = Array.isArray(data?.items) ? data.items : [];
+      // Lo que estaba en el estante y ahora no se ve puede estar tapado: se pregunta, no se borra solo.
+      for (const antes of loQueHabia(estante)) {
+        if (!propuestos.some((p) => p.idProductoTipoPresentacion === antes.idProductoTipoPresentacion)) propuestos.push({ ...antes, confianza: 0, noSeVe: true });
+      }
       // Lo de confianza < 0.6 siempre arriba
       propuestos.sort((a, b) => Number(a.confianza >= 0.6) - Number(b.confianza >= 0.6));
 
@@ -167,6 +185,11 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, onGuardado 
     } finally {
       abortRef.current = null;
     }
+  };
+
+  const cargarAMano = () => {
+    if (estante && !items.length) setItems(loQueHabia(estante));
+    setPaso('revisar');
   };
 
   const cancelarAnalisis = () => {
@@ -230,7 +253,7 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, onGuardado 
 
   const guardarRevision = async () => {
     if (!lugarActual) return;
-    if (items.length === 0 && !completa) {
+    if (items.length === 0 && !completa && !estante) {
       setErrorGuardar('Agregá al menos un producto o marcá la revisión completa.');
       return;
     }
@@ -242,10 +265,11 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, onGuardado 
           idProductoTipoPresentacion: i.idProductoTipoPresentacion,
           cantidad: i.cantidad,
         })),
-        completa,
+        completa: completa && !estante,
+        codEstante: estante?.codEstante ?? null,
         fotos: rutasSubidas,
       });
-      avisar(`Guardado en ${lugarActual.nombre}`);
+      avisar(`Guardado en ${destino}`);
       await onGuardado();
       resetearYcerrar();
     } catch (e) {
@@ -260,7 +284,7 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, onGuardado 
     paso === 'analizando'
       ? 'Reconociendo fotos…'
       : paso === 'revisar'
-        ? `Revisá lo que hay en ${lugarActual?.nombre || ''}`
+        ? `Revisá lo que hay en ${destino}`
         : 'Sacar fotos por lugar';
 
   return (
@@ -273,7 +297,7 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, onGuardado 
       pie={
         paso === 'fotos' ? (
           <div className="w-full flex flex-wrap items-center justify-between gap-2">
-            <Boton variante="plano" onClick={() => setPaso('revisar')} className="!px-3 text-sm">
+            <Boton variante="plano" disabled={faltaEstante} onClick={cargarAMano} className="!px-3 text-sm">
               Cargar a mano
             </Boton>
             <div className="flex gap-2 ml-auto">
@@ -281,7 +305,7 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, onGuardado 
               <Boton
                 variante="primario"
                 icono={Sparkles}
-                disabled={!lugarActual || fotosLocales.length === 0}
+                disabled={!lugarActual || faltaEstante || fotosLocales.length === 0}
                 onClick={analizarConIA}
               >
                 Reconocer ({fotosLocales.length})
@@ -303,7 +327,7 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, onGuardado 
               onClick={guardarRevision}
               className="flex-1 sm:flex-initial"
             >
-              Guardar en {lugarActual?.nombre || 'lugar'}
+              Guardar en {destino}
             </Boton>
           </div>
         )
@@ -337,10 +361,14 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, onGuardado 
             </div>
           </div>
 
-          {/* Paso 2: Cámara y galería */}
+          {lugarActual && (
+            <ElegirEstante key={lugarActual.codLugar} lugar={lugarActual} estantes={estantesLugar} valor={estantesLugar.length ? codEstante : undefined} onElegir={elegirEstante} esAdmin={esAdmin} onCambio={onGuardado} />
+          )}
+
+          {/* Cámara y galería */}
           <div>
             <span className="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-1.5">
-              2. Sacá hasta {MAX_FOTOS} fotos de las bolsas
+              {estantesLugar.length || esAdmin ? 3 : 2}. Sacá hasta {MAX_FOTOS} fotos de las bolsas{estante && ` de ${estante.nombre}`}
             </span>
             <input
               ref={camaraRef}
@@ -410,7 +438,7 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, onGuardado 
             <div className="space-y-2">
               <MensajeError>{errorIA}</MensajeError>
               <div className="flex gap-2">
-                <Boton variante="secundario" onClick={() => setPaso('revisar')} className="flex-1">
+                <Boton variante="secundario" onClick={cargarAMano} className="flex-1">
                   Seguir a mano
                 </Boton>
               </div>
@@ -426,7 +454,7 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, onGuardado 
             <p className="text-lg font-bold">Reconociendo…</p>
             <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
               Analizando {fotosLocales.length} {fotosLocales.length === 1 ? 'foto' : 'fotos'} de{' '}
-              {lugarActual?.nombre}. Puede tardar unos segundos.
+              {destino}. Puede tardar unos segundos.
             </p>
           </div>
         </div>
@@ -478,6 +506,7 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, onGuardado 
                           </span>
                         )}
                       </div>
+                      {it.noSeVe && <p className="text-sm">Antes estaba y en estas fotos no se ve. Si ya no está, sacalo.</p>}
                       {enFoto.length > 0 && rutasSubidas[it.foto] && (
                         <button type="button" aria-expanded={abierta} onClick={() => setMirando(abierta ? null : it.idProductoTipoPresentacion)}
                           className="min-h-[40px] text-left text-sm underline underline-offset-4">
@@ -572,7 +601,9 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, onGuardado 
           </div>
 
           {/* Casilla de revisión completa */}
-          <label className="flex items-start gap-3 p-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900/50 cursor-pointer">
+          {estante ? (
+            <p className="text-sm text-slate-600 dark:text-slate-400">Al guardar, {estante.nombre} queda con esta lista. Lo que saques deja de figurar en este estante.</p>
+          ) : <label className="flex items-start gap-3 p-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900/50 cursor-pointer">
             <input
               type="checkbox"
               checked={completa}
@@ -588,7 +619,7 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, onGuardado 
                 y no está en esta lista pasa a 0.
               </span>
             </span>
-          </label>
+          </label>}
         </div>
       )}
     </Hoja>

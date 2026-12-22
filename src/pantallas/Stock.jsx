@@ -105,6 +105,7 @@ export default function Stock() {
   const esAdmin = auth?.user?.rol === 'admin';
   const [lugares, setLugares] = useState([]);
   const [existencias, setExistencias] = useState([]);
+  const [estantes, setEstantes] = useState([]);
   const [modalFotos, setModalFotos] = useState(false);
   const [modalLugares, setModalLugares] = useState(false);
   const [modalDonde, setModalDonde] = useState(false);
@@ -128,12 +129,14 @@ export default function Stock() {
       return;
     }
     try {
-      const [listaLugares, listaExist] = await Promise.all([
+      const [listaLugares, listaExist, listaEstantes] = await Promise.all([
         api.get('/api/lugares'),
         api.get('/api/lugares/existencias'),
+        api.get('/api/lugares/estantes').catch(() => []),
       ]);
       setLugares(Array.isArray(listaLugares) ? listaLugares : []);
       setExistencias(Array.isArray(listaExist) ? listaExist : []);
+      setEstantes(Array.isArray(listaEstantes) ? listaEstantes : []);
     } catch {
       // Stock principal sigue visible aunque falle el refresco de ubicaciones
     }
@@ -472,7 +475,7 @@ export default function Stock() {
                   ¿Dónde está?
                 </Boton>
                 <Boton variante="primario" icono={Camera} onClick={() => setModalFotos(true)}>
-                  Sacar fotos
+                  Sacar fotos{estantes.some((e) => e.estado === 'cambio') && ` (${estantes.filter((e) => e.estado === 'cambio').length} ${estantes.filter((e) => e.estado === 'cambio').length === 1 ? 'cambió' : 'cambiaron'})`}
                 </Boton>
                 {esAdmin && (
                   <Boton icono={MapPin} onClick={() => setModalLugares(true)}>
@@ -875,6 +878,8 @@ export default function Stock() {
             abierta={modalFotos}
             onCerrar={() => setModalFotos(false)}
             lugares={lugares}
+            estantes={estantes}
+            esAdmin={esAdmin}
             onGuardado={cargarLugares}
           />
           <HojaTraerLugar

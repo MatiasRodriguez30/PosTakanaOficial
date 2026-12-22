@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Camera, Copy, Plus, ScanLine, Trash2, Upload, X } from 'lucide-react';
 import { api, getApiUrl } from '../../api';
+import { achicarImagenEnCliente } from '../../fotos';
 import { buscar } from '../../buscarLocal';
 import { escanear } from '../../escaner';
 import { redondearCentavos, reproducirBeepEscaneo } from '../../formato';
@@ -598,7 +599,8 @@ export default function FichaProducto({
       );
 
       if (form.imagenArchivo) {
-        fd.append('imagen', form.imagenArchivo);
+        // Se achica acá: salen unas decenas de KB y no los varios MB de la cámara
+        fd.append('imagen', await achicarImagenEnCliente(form.imagenArchivo, 1000));
       } else if (esEdicion && form.imgUrlExistente) {
         fd.append('imgUrlExistente', form.imgUrlExistente);
       }
