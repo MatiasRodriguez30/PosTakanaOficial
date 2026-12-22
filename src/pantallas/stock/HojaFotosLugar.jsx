@@ -52,6 +52,8 @@ export default function HojaFotosLugar({ abierta, onCerrar, lugares, onGuardado 
   );
 
   const elegirLugar = (cod) => {
+    // Lo reconocido es de un lugar: si se cambia, no puede quedar anotado en el otro.
+    if (cod !== codLugar) { setItems([]); setRutasSubidas([]); setDudas([]); setCompleta(false); }
     setCodLugar(cod);
     guardarUltimoLugar(cod);
   };
