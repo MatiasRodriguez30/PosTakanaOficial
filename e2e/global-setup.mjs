@@ -4,8 +4,14 @@ import os from 'node:os';
 import path from 'node:path';
 
 const FRONT_DIR = process.cwd();
-const BACK_ORIGEN = '/srv/datos/takana-dev/claude/back';
-const PYTHON_VENV = path.join(BACK_ORIGEN, '.venv', 'bin', 'python');
+const BACK_ORIGEN =
+  process.env.E2E_BACK_DIR ||
+  (fs.existsSync(path.resolve(FRONT_DIR, '..', 'back', 'lugares.py'))
+    ? path.resolve(FRONT_DIR, '..', 'back')
+    : '/srv/datos/takana-dev/claude/back');
+const PYTHON_VENV = fs.existsSync(path.join(BACK_ORIGEN, '.venv', 'bin', 'python'))
+  ? path.join(BACK_ORIGEN, '.venv', 'bin', 'python')
+  : '/srv/datos/takana-dev/claude/back/.venv/bin/python';
 const STATE_FILE = path.join(FRONT_DIR, '.e2e-state.json');
 const API_URL = 'http://127.0.0.1:18071';
 const FRONT_URL = 'http://127.0.0.1:3179';
