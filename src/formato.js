@@ -135,6 +135,7 @@ export function armarTextoTicket(venta) {
     'Comprobante de venta (no fiscal)',
     '--------------------------------',
   ];
+  if (venta.anulada) lineas.push('*** VENTA ANULADA ***');
   if (venta.nroRegistro) lineas.push(`Comprobante: #${venta.nroRegistro}`);
   lineas.push(`Fecha: ${formatearFechaHora(venta.fechaRegistro)}`);
   if (venta.vendedor) lineas.push(`Vendedor: ${venta.vendedor}`);
@@ -160,8 +161,7 @@ export function armarTextoTicket(venta) {
     lineas.push(`Recibido: ${formatearPesos(venta.montoRecibido)}`);
     lineas.push(`Vuelto: ${formatearPesos(venta.vuelto)}`);
   }
-  lineas.push('');
-  lineas.push('¡Gracias por su compra!');
+  if (!venta.anulada) lineas.push('', '¡Gracias por su compra!');
   return lineas.join('\n');
 }
 
@@ -225,6 +225,7 @@ export function imprimirTicket(venta) {
   <div class="centro">
     <div class="titulo">TAKANA MASCOTA</div>
     <div class="sub">Comprobante de venta (no fiscal)</div>
+    ${venta.anulada ? '<div class="titulo">*** VENTA ANULADA ***</div>' : ''}
   </div>
   <div class="sep"></div>
   <div class="meta">
@@ -253,7 +254,7 @@ export function imprimirTicket(venta) {
          <div class="extra"><span>Vuelto</span><span>${escaparHtml(formatearPesos(venta.vuelto))}</span></div>`
       : ''
   }
-  <div class="pie">¡Gracias por su compra!</div>
+  ${venta.anulada ? '' : '<div class="pie">¡Gracias por su compra!</div>'}
 </body>
 </html>`;
 

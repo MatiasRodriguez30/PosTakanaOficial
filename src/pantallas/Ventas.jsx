@@ -157,6 +157,7 @@ export default function Ventas() {
     const descuento = Number(reg.descuento || 0);
     return {
       nroRegistro: reg.nroRegistro,
+      anulada: !!reg.fechaAnulacion,
       fechaRegistro: reg.fechaRegistro,
       vendedor: reg.usuario?.username || '',
       cliente: reg.cliente?.nombre || '',
