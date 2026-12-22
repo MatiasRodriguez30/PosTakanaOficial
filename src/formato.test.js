@@ -282,7 +282,7 @@ describe('formato.js', () => {
       const texto = normEspacios(armarTextoTicket(ventaCompleta));
       expect(texto).toContain('TAKANA MASCOTA');
       expect(texto).toContain('Comprobante: #42');
-      expect(texto).toContain('Vendedor: ana');
+      expect(texto).not.toContain('ana'); // el usuario para entrar no se muestra
       expect(texto).toContain('Pago: Efectivo');
       expect(texto).toContain('Sabrosito Perro (1Kg)');
       expect(texto).toContain('  0,333 x $ 1.500,00 = $ 500,00');
@@ -303,7 +303,7 @@ describe('formato.js', () => {
       };
       const texto = normEspacios(armarTextoTicket(ventaMinima));
       expect(texto).not.toContain('Comprobante:');
-      expect(texto).not.toContain('Vendedor:');
+      expect(texto).not.toContain('Te atendió:');
       expect(texto).not.toContain('Pago:');
       expect(texto).not.toContain('Recibido:');
       expect(texto).not.toContain('Vuelto:');
@@ -338,7 +338,9 @@ describe('formato.js', () => {
         ],
       };
 
+      localStorage.setItem('TAKANA_COMPROBANTE', JSON.stringify({ vendedores: { [ventaXss.vendedor]: ventaXss.vendedor } }));
       imprimirTicket(ventaXss);
+      localStorage.removeItem('TAKANA_COMPROBANTE');
       const iframe = document.querySelector('iframe');
       expect(iframe).not.toBeNull();
 
@@ -401,6 +403,21 @@ describe('formato.js', () => {
       writeText.mockRejectedValueOnce(new Error('Sin permisos'));
       expect(await copiarTicket(ventaCompleta)).toBe(false);
     });
+  });
+});
+
+describe('datos del comprobante editados en Ajustes', () => {
+  it('usa el nombre, los datos y quién atendió; lo vacío no aparece', async () => {
+    const { armarTextoTicket } = await import('./formato');
+    const venta = { vendedor: 'leciloft', total: 100, items: [] };
+    const datos = { nombre: 'Takana', direccion: 'Calle 1', telefono: '351', redes: '', mensaje: '¡Volvé pronto!', vendedores: { leciloft: 'Leo' } };
+    const texto = armarTextoTicket(venta, datos);
+    expect(texto.startsWith('Takana\nCalle 1\nTel: 351\nComprobante de venta')).toBe(true);
+    expect(texto).toContain('Te atendió: Leo');
+    expect(texto).toMatch(/¡Volvé pronto!$/);
+    expect(texto).not.toContain('leciloft');
+    const pelado = armarTextoTicket(venta, { ...datos, direccion: '', telefono: '', mensaje: '', vendedores: {} });
+    expect(pelado).not.toMatch(/leciloft|atendió|Tel:|\n$/);
   });
 });
 

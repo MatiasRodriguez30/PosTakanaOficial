@@ -1,3 +1,5 @@
+import { leerComprobante } from './comprobante';
+
 const TZ_AR = 'America/Argentina/Buenos_Aires';
 
 const formatoARS = new Intl.NumberFormat('es-AR', {
@@ -128,17 +130,23 @@ export function reproducirBeepEscaneo(exito = true) {
 
 // ─── Comprobante / Ticket térmico (58 / 80 mm) y WhatsApp ────────────────────
 
-export function armarTextoTicket(venta) {
+// El usuario para entrar no se muestra nunca: sólo el nombre que se le puso en Ajustes.
+const quienAtendio = (venta, datos) => (Object.hasOwn(datos.vendedores, venta.vendedor || '') ? datos.vendedores[venta.vendedor].trim() : '');
+const datosNegocio = (datos) => [datos.direccion, datos.telefono && `Tel: ${datos.telefono}`, datos.redes].filter(Boolean);
+
+export function armarTextoTicket(venta, datos = leerComprobante()) {
   if (!venta) return '';
+  const atendio = quienAtendio(venta, datos);
   const lineas = [
-    'TAKANA MASCOTA',
+    datos.nombre,
+    ...datosNegocio(datos),
     'Comprobante de venta (no fiscal)',
     '--------------------------------',
   ];
   if (venta.anulada) lineas.push('*** VENTA ANULADA ***');
   if (venta.nroRegistro) lineas.push(`Comprobante: #${venta.nroRegistro}`);
   lineas.push(`Fecha: ${formatearFechaHora(venta.fechaRegistro)}`);
-  if (venta.vendedor) lineas.push(`Vendedor: ${venta.vendedor}`);
+  if (atendio) lineas.push(`Te atendió: ${atendio}`);
   if (venta.cliente) lineas.push(`Cliente: ${venta.cliente}`);
   if (venta.medioPago) lineas.push(`Pago: ${venta.medioPago}`);
   lineas.push('--------------------------------');
@@ -161,7 +169,7 @@ export function armarTextoTicket(venta) {
     lineas.push(`Recibido: ${formatearPesos(venta.montoRecibido)}`);
     lineas.push(`Vuelto: ${formatearPesos(venta.vuelto)}`);
   }
-  if (!venta.anulada) lineas.push('', '¡Gracias por su compra!');
+  if (!venta.anulada && datos.mensaje.trim()) lineas.push('', datos.mensaje.trim());
   return lineas.join('\n');
 }
 
@@ -173,8 +181,9 @@ function escaparHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-export function imprimirTicket(venta) {
+export function imprimirTicket(venta, datos = leerComprobante()) {
   if (!venta) return;
+  const atendio = quienAtendio(venta, datos);
   const filasHtml = (venta.items || [])
     .map(
       (item) => `
@@ -218,12 +227,13 @@ export function imprimirTicket(venta) {
     .calc { display: flex; justify-content: space-between; font-size: 11px; font-variant-numeric: tabular-nums; }
     .total { display: flex; justify-content: space-between; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 4px; }
     .extra { display: flex; justify-content: space-between; font-size: 11px; font-variant-numeric: tabular-nums; margin-top: 2px; }
-    .pie { text-align: center; font-size: 11px; margin-top: 10px; }
+    .pie { white-space: pre-line; text-align: center; font-size: 11px; margin-top: 10px; }
   </style>
 </head>
 <body>
   <div class="centro">
-    <div class="titulo">TAKANA MASCOTA</div>
+    <div class="titulo">${escaparHtml(datos.nombre)}</div>
+    ${datosNegocio(datos).map((d) => `<div class="sub">${escaparHtml(d)}</div>`).join('')}
     <div class="sub">Comprobante de venta (no fiscal)</div>
     ${venta.anulada ? '<div class="titulo">*** VENTA ANULADA ***</div>' : ''}
   </div>
@@ -231,7 +241,7 @@ export function imprimirTicket(venta) {
   <div class="meta">
     ${venta.nroRegistro ? `<div><span>Comprobante</span><span>#${escaparHtml(venta.nroRegistro)}</span></div>` : ''}
     <div><span>Fecha</span><span>${escaparHtml(formatearFechaHora(venta.fechaRegistro))}</span></div>
-    ${venta.vendedor ? `<div><span>Vendedor</span><span>${escaparHtml(venta.vendedor)}</span></div>` : ''}
+    ${atendio ? `<div><span>Te atendió</span><span>${escaparHtml(atendio)}</span></div>` : ''}
     ${venta.cliente ? `<div><span>Cliente</span><span>${escaparHtml(venta.cliente)}</span></div>` : ''}
     ${venta.medioPago ? `<div><span>Pago</span><span>${escaparHtml(venta.medioPago)}</span></div>` : ''}
   </div>
@@ -254,7 +264,7 @@ export function imprimirTicket(venta) {
          <div class="extra"><span>Vuelto</span><span>${escaparHtml(formatearPesos(venta.vuelto))}</span></div>`
       : ''
   }
-  ${venta.anulada ? '' : '<div class="pie">¡Gracias por su compra!</div>'}
+  ${venta.anulada || !datos.mensaje.trim() ? '' : `<div class="pie">${escaparHtml(datos.mensaje.trim())}</div>`}
 </body>
 </html>`;
 
