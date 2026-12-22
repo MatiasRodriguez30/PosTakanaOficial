@@ -58,7 +58,7 @@ export default function Redactor({ ocupado, conEsfuerzo, esfuerzo, onEsfuerzo, o
   return (
     <form
       onSubmit={(e) => { e.preventDefault(); mandar(); }}
-      className="rounded-2xl border border-slate-400 dark:border-slate-500 bg-white dark:bg-slate-900 focus-within:border-brand-700 dark:focus-within:border-brand-300"
+      className="rounded-2xl border border-slate-400 dark:border-slate-500 bg-white dark:bg-slate-900 has-[textarea:focus]:border-brand-700 dark:has-[textarea:focus]:border-brand-300 has-[textarea:focus]:ring-1 has-[textarea:focus]:ring-brand-700 dark:has-[textarea:focus]:ring-brand-300"
     >
       {archivos.length > 0 && (
         <ul aria-label="Archivos para mandar" className="flex gap-3 overflow-x-auto px-3 pt-3">
@@ -78,7 +78,7 @@ export default function Redactor({ ocupado, conEsfuerzo, esfuerzo, onEsfuerzo, o
         onChange={(e) => setTexto(e.target.value)}
         onPaste={(e) => { const f = [...e.clipboardData.files]; if (f.length) { e.preventDefault(); sumar(f); } }}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); mandar(); } }}
-        className="block w-full resize-none bg-transparent px-4 pt-3 pb-1 text-base outline-none placeholder:text-slate-600 dark:placeholder:text-slate-400"
+        className="block w-full resize-none bg-transparent px-4 pt-3 pb-1 text-base !outline-none placeholder:text-slate-600 dark:placeholder:text-slate-400"
       />
       <div className="flex items-center gap-1 px-2 pb-2">
         <div className="relative" ref={cajaMenu}>
