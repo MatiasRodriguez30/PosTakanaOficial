@@ -76,10 +76,35 @@ export const escanear = () => {
 
 const TECLAS_MODIFICADORAS = new Set(['Shift', 'CapsLock', 'Alt', 'Control', 'Meta', 'AltGraph']);
 
-// Detecta un lector de códigos USB/Bluetooth que emula teclado:
-// ráfaga de caracteres separados por menos de 40 ms terminada en Enter.
-// Funciona aunque el foco no esté en un input y no le roba teclas a quien escribe a mano.
-export function useLector(onCodigo, { activo = true, maxIntervaloMs = 40, minLargo = 3 } = {}) {
+// Una pausa así de larga separa lo que se tecleó antes de una lectura nueva.
+const PAUSA_MS = 600;
+// Ritmo típico (mediana) de un lector. Una persona, por rápida que sea, tarda más entre teclas.
+const RITMO_LECTOR_MS = 50;
+
+/** ¿Es un EAN-8, UPC-A, EAN-13 o ITF-14 con el dígito verificador correcto? */
+export function esCodigoDeBarras(codigo) {
+  if (!/^(\d{8}|\d{12,14})$/.test(codigo)) return false;
+  const digitos = [...codigo].reverse().map(Number);
+  const suma = digitos.slice(1).reduce((s, d, i) => s + d * (i % 2 ? 1 : 3), 0);
+  return (10 - (suma % 10)) % 10 === digitos[0];
+}
+
+/**
+ * ¿Lo tecleó un lector? `pausas` son los ms antes de cada tecla, sin la primera.
+ * Se mira la mediana y no cada pausa: muchos lectores (y las PC ocupadas) se
+ * traban un instante en el medio, y cortar ahí dejaba sólo el final del código.
+ */
+export function esLectura(codigo, pausas, minLargo = 3) {
+  if (codigo.length < minLargo) return false;
+  if (esCodigoDeBarras(codigo)) return true; // completo y válido: no importa la velocidad
+  const orden = [...pausas].sort((a, b) => a - b);
+  return orden[Math.floor(orden.length / 2)] < RITMO_LECTOR_MS;
+}
+
+// Detecta un lector de códigos USB/Bluetooth que emula teclado: teclas seguidas
+// terminadas en Enter. Funciona aunque el foco no esté en un input y no le roba
+// teclas a quien escribe a mano.
+export function useLector(onCodigo, { activo = true, minLargo = 3 } = {}) {
   const callbackRef = useRef(onCodigo);
   callbackRef.current = onCodigo;
 
@@ -87,11 +112,12 @@ export function useLector(onCodigo, { activo = true, maxIntervaloMs = 40, minLar
     if (!activo) return undefined;
 
     let buffer = '';
+    let pausas = [];
     let ultimoTiempo = 0;
 
     const limpiar = () => {
       buffer = '';
-      ultimoTiempo = 0;
+      pausas = [];
     };
 
     const handleKeyDown = (e) => {
@@ -108,13 +134,15 @@ export function useLector(onCodigo, { activo = true, maxIntervaloMs = 40, minLar
         return;
       }
 
-      const ahora = Date.now();
+      // La hora en que se apretó la tecla, no en que llegó acá: si la pantalla está
+      // ocupada dibujando, las teclas esperan en fila y parecería que hubo una pausa.
+      const pausa = e.timeStamp - ultimoTiempo;
 
       if (e.key === 'Enter') {
-        const esRafaga = buffer.length >= minLargo && ahora - ultimoTiempo < maxIntervaloMs;
         const codigo = buffer;
+        const lectura = pausa < PAUSA_MS && esLectura(codigo, pausas, minLargo);
         limpiar();
-        if (esRafaga) {
+        if (lectura) {
           e.preventDefault();
           e.stopPropagation();
           callbackRef.current?.(codigo);
@@ -123,13 +151,10 @@ export function useLector(onCodigo, { activo = true, maxIntervaloMs = 40, minLar
       }
 
       if (e.key.length === 1) {
-        if (buffer.length > 0 && ahora - ultimoTiempo >= maxIntervaloMs) {
-          // Demasiado lento para ser lector: reinicia el buffer sin bloquear el tipeo manual
-          buffer = e.key;
-        } else {
-          buffer += e.key;
-        }
-        ultimoTiempo = ahora;
+        if (buffer && pausa >= PAUSA_MS) limpiar();
+        if (buffer) pausas.push(pausa);
+        buffer += e.key;
+        ultimoTiempo = e.timeStamp;
         return;
       }
 
@@ -139,5 +164,5 @@ export function useLector(onCodigo, { activo = true, maxIntervaloMs = 40, minLar
 
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [activo, maxIntervaloMs, minLargo]);
+  }, [activo, minLargo]);
 }

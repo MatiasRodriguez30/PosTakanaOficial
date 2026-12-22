@@ -98,7 +98,7 @@ function VentanaCobro({ onCerrar, mediosPago, onCobrada }) {
       clearTimeout(espera.current);
       if (e.target.closest?.('input, textarea, select') || e.ctrlKey || e.altKey || e.metaKey) return;
       const m = /^[1-9]$/.test(e.key) && mediosPago[Number(e.key) - 1];
-      if (m) espera.current = setTimeout(() => { if (!mandando.current) setCodMedio(m.codMedioPago); }, 80);
+      if (m) espera.current = setTimeout(() => { if (!mandando.current) setCodMedio(m.codMedioPago); }, 200);
     };
     window.addEventListener('keydown', tecla);
     return () => { clearTimeout(espera.current); window.removeEventListener('keydown', tecla); };
