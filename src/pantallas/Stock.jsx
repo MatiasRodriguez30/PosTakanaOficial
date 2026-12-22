@@ -481,9 +481,9 @@ export default function Stock() {
                   }`}
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                       <span className="font-semibold text-slate-900 dark:text-slate-100">{it.producto}</span>
-                      <span className="text-sm text-slate-600 dark:text-slate-400">· {it.presentacion}</span>
+                      <span className="text-sm text-slate-600 dark:text-slate-400">{it.presentacion}</span>
                       {it.falta && (
                         <span className="badge-base bg-red-100 dark:bg-red-950 text-red-800 dark:text-red-200">
                           <AlertTriangle size={12} aria-hidden="true" /> Falta

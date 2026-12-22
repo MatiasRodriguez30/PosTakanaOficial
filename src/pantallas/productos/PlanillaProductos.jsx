@@ -386,12 +386,12 @@ export default function PlanillaProductos({
               <th className="px-3 py-2.5 text-left font-semibold w-36 lg:w-44">Código</th>
               {verCostos && (
                 <>
-                  <th className="px-3 py-2.5 text-right font-semibold w-32">Costo</th>
-                  <th className="px-3 py-2.5 text-right font-semibold w-28">Margen</th>
+                  <th className="hidden lg:table-cell px-3 py-2.5 text-right font-semibold w-32">Costo</th>
+                  <th className="hidden lg:table-cell px-3 py-2.5 text-right font-semibold w-28">Margen</th>
                 </>
               )}
               {verStock && (
-                <th className="px-3 py-2.5 text-right font-semibold w-28">Stock mín.</th>
+                <th className="hidden lg:table-cell px-3 py-2.5 text-right font-semibold w-28">Stock mín.</th>
               )}
               <th className="px-3 py-2.5 text-right font-semibold w-32">Acciones</th>
             </tr>
@@ -520,7 +520,7 @@ export default function PlanillaProductos({
 
                   {verCostos && (
                     <>
-                      <td className="px-2 py-1 align-middle">
+                      <td className="hidden lg:table-cell px-2 py-1 align-middle">
                         {presentacion ? (
                           <CeldaEditable
                             filaIdx={filaIdx}
@@ -537,7 +537,7 @@ export default function PlanillaProductos({
                           <span className="px-2 text-xs text-slate-400">—</span>
                         )}
                       </td>
-                      <td className="px-3 py-1.5 align-middle text-right tabular-nums whitespace-nowrap">
+                      <td className="hidden lg:table-cell px-3 py-1.5 align-middle text-right tabular-nums whitespace-nowrap">
                         {margen ? (
                           <span
                             className={`text-xs font-semibold ${
@@ -559,7 +559,7 @@ export default function PlanillaProductos({
                   )}
 
                   {verStock && (
-                    <td className="px-2 py-1 align-middle">
+                    <td className="hidden lg:table-cell px-2 py-1 align-middle">
                       {presentacion ? (
                         <CeldaEditable
                           filaIdx={filaIdx}
