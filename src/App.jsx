@@ -10,7 +10,8 @@ import EstadoConexion from './components/EstadoConexion';
 import { leerVentasPendientes } from './sinConexion';
 import { guardarSonidoEscaneo, leerSonidoEscaneo } from './formato';
 import { ir, useRuta } from './ruta';
-import { Avisos, Boton, Cargando, Hoja } from './ui';
+import { EVENTO_ACTUALIZACION_SW } from './pwa';
+import { Avisos, avisar, Boton, Cargando, Hoja } from './ui';
 import Logo from './ui/Logo';
 
 const TODOS = ['admin', 'vendedor', 'invitado'];
@@ -49,6 +50,12 @@ function Principal() {
   const [sonido, setSonido] = useState(leerSonidoEscaneo);
   const [menu, setMenu] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
+
+  useEffect(() => {
+    const versionNueva = (e) => avisar('Hay una versión nueva de Takana', { accion: 'Actualizar', onAccion: e.detail.aplicar, fijo: true });
+    window.addEventListener(EVENTO_ACTUALIZACION_SW, versionNueva);
+    return () => window.removeEventListener(EVENTO_ACTUALIZACION_SW, versionNueva);
+  }, []);
 
   if (loading) return <div className="h-dvh flex bg-slate-50 dark:bg-slate-900"><Cargando texto="Abriendo Takana…" /></div>;
   if (!user) return <><Login temaOscuro={oscuro} onAlternarTema={alternarTema} /><Avisos /></>;

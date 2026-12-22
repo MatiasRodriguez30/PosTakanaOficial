@@ -1,13 +1,13 @@
 {
-  "name": "Takana Mascota — Punto de Venta",
-  "short_name": "Takana POS",
+  "name": "Takana",
+  "short_name": "Takana",
   "description": "Sistema de Punto de Venta y gestión de catálogo para alimento de mascotas",
   "lang": "es-AR",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f8fafc",
-  "theme_color": "#0f766e",
+  "background_color": "#0d3426",
+  "theme_color": "#0d3426",
   "icons": [
     {
       "src": "/icono.svg",
@@ -19,13 +19,13 @@
       "src": "/icono-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "/icono-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }

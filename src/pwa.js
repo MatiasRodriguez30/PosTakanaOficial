@@ -41,6 +41,11 @@ export async function registrarSW({ onActualizacion } = {}) {
       onActualizacion?.(detalle);
     };
 
+    // Al tomar el control la versión nueva, se recarga una sola vez para usarla.
+    if (navigator.serviceWorker.controller) {
+      navigator.serviceWorker.addEventListener?.('controllerchange', () => window.location.reload(), { once: true });
+    }
+
     if (registro.waiting && navigator.serviceWorker.controller) {
       avisarVersionNueva();
     }

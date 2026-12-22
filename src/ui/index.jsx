@@ -133,7 +133,7 @@ export function Avisos() {
   useEffect(() => {
     const agregar = (a) => {
       setLista((l) => [...l.slice(-2), a]);
-      if (!a.error) setTimeout(() => quitar(a.id), a.accion ? 8000 : 3500);
+      if (!a.error && !a.fijo) setTimeout(() => quitar(a.id), a.accion ? 8000 : 3500);
     };
     oyentes.add(agregar);
     return () => oyentes.delete(agregar);
