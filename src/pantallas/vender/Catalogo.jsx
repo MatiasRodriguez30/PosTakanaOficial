@@ -7,7 +7,7 @@ export const kilosDe = (nombre) => {
   const m = /(\d+(?:[.,]\d+)?)\s*kg/i.exec(nombre || '');
   return m ? parseFloat(m[1].replace(',', '.')) : null;
 };
-const tamanio = (p) => {
+export const tamanio = (p) => {
   const nombre = p.tipo_presentacion?.nombreTipoPresentacion || '';
   const kg = kilosDe(nombre);
   return kg === null ? nombre : `${String(kg).replace('.', ',')} kg`;

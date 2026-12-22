@@ -21,7 +21,7 @@ const ADMIN = ['admin'];
 // En el orden en que se usan en el mostrador. En el celular van las 4 primeras; el resto, en "Más".
 const PANTALLAS = [
   { id: 'vender', nombre: 'Vender', icono: ShoppingBasket, roles: VENDEN, vista: lazy(() => import('./pantallas/Vender')) },
-  { id: 'precios', nombre: 'Precios', icono: Search, roles: TODOS, vista: lazy(() => import('./components/ConsultaPrecio')) },
+  { id: 'precios', nombre: 'Precios', icono: Search, roles: TODOS, vista: lazy(() => import('./pantallas/Precios')) },
   { id: 'ventas', nombre: 'Ventas', icono: ReceiptText, roles: VENDEN, vista: lazy(() => import('./components/Historial')) },
   { id: 'productos', nombre: 'Productos', icono: Package, roles: ADMIN, vista: lazy(() => import('./components/Productos')) },
   { id: 'clientes', nombre: 'Clientes', icono: Users, roles: VENDEN, modulo: 'clientes', vista: lazy(() => import('./pantallas/Clientes')) },

@@ -1,6 +1,4 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Capacitor } from '@capacitor/core';
-import { BarcodeScanner, BarcodeFormat } from '@capacitor-mlkit/barcode-scanning';
 import {
   Bot,
   Send,
@@ -14,7 +12,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { reproducirBeepEscaneo } from '../formato';
-import BarcodeScannerModal from './BarcodeScannerModal';
+import { escanear } from '../escaner';
 import TarjetaAccionIA from './TarjetaAccionIA';
 import TarjetaProductoIA from './TarjetaProductoIA';
 
@@ -23,19 +21,6 @@ const SUGERENCIAS = [
   '¿Cuál fue el total facturado hoy?',
   'Creá Sabrositos perro 1kg a 2500 y 20kg a 38000',
   '¿Cuáles son los 5 productos más vendidos?',
-];
-
-const NATIVE_SCAN_FORMATS = [
-  BarcodeFormat.Ean13,
-  BarcodeFormat.Ean8,
-  BarcodeFormat.UpcA,
-  BarcodeFormat.UpcE,
-  BarcodeFormat.Code128,
-  BarcodeFormat.Code39,
-  BarcodeFormat.Code93,
-  BarcodeFormat.Itf,
-  BarcodeFormat.Codabar,
-  BarcodeFormat.QrCode,
 ];
 
 function elegirMimeGrabacion() {
@@ -72,8 +57,6 @@ export default function ConsultaIA() {
   const timerRef = useRef(null);
 
   // Escáner de cámara compartido para las tarjetas de acción
-  const [scanModalAbierto, setScanModalAbierto] = useState(false);
-  const scanCallbackRef = useRef(null);
 
   const scrollRef = useRef(null);
   const loading = Boolean(estadoCarga);
@@ -269,16 +252,11 @@ export default function ConsultaIA() {
 
   const solicitarEscaneo = useCallback(
     async (onCodigo) => {
-      if (!Capacitor.isNativePlatform()) {
-        scanCallbackRef.current = onCodigo;
-        setScanModalAbierto(true);
-        return;
-      }
       try {
-        const { barcodes } = await BarcodeScanner.scan({ formats: NATIVE_SCAN_FORMATS });
-        if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
+        const codigo = await escanear();
+        if (codigo) {
           reproducirBeepEscaneo(true);
-          onCodigo(barcodes[0].rawValue);
+          onCodigo(codigo);
         }
       } catch (err) {
         if (!/cancel/i.test(err?.message || '')) {
@@ -292,16 +270,6 @@ export default function ConsultaIA() {
     },
     [agregarMensaje]
   );
-
-  const handleWebScanResult = (codigo) => {
-    setScanModalAbierto(false);
-    const cb = scanCallbackRef.current;
-    scanCallbackRef.current = null;
-    if (cb && codigo) {
-      reproducirBeepEscaneo(true);
-      cb(codigo);
-    }
-  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -530,16 +498,6 @@ export default function ConsultaIA() {
           </div>
         )}
       </form>
-
-      {scanModalAbierto && (
-        <BarcodeScannerModal
-          onScan={handleWebScanResult}
-          onClose={() => {
-            setScanModalAbierto(false);
-            scanCallbackRef.current = null;
-          }}
-        />
-      )}
     </div>
   );
 }
