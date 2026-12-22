@@ -165,7 +165,7 @@ export default function FichaProducto({
   // Detecta productos existentes parecidos mientras se escribe el nombre
   const parecido = useMemo(() => {
     const q = form.nombre.trim();
-    if (q.length < 3) return null;
+    if (q.length < 3 || (producto?.id && q === producto.nombre?.trim())) return null;
     const candidatos = buscar(productos, q, { limite: 3 });
     const directo = candidatos.find((c) => c.producto.id !== producto?.id && c.puntaje >= 45);
     if (directo) return directo.producto;
