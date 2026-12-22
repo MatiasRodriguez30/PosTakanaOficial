@@ -312,14 +312,46 @@ describe('sinConexion.js', () => {
       });
     });
 
-    it('no lanza excepción si localStorage falla al guardar ventas pendientes', () => {
-      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-        throw new Error('QuotaExceededError');
+    it('libera el catálogo guardado para hacer lugar si localStorage está lleno y confirma la venta', () => {
+      guardarCatalogo({ prods: [{ id: 1, nombre: 'Grande' }] });
+      expect(leerCatalogo()).not.toBeNull();
+
+      const originalSetItem = Storage.prototype.setItem;
+      let falloPrimero = false;
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (clave, valor) {
+        if (clave === 'TAKANA_VENTAS_PENDIENTES' && !falloPrimero) {
+          falloPrimero = true;
+          throw new DOMException('QuotaExceededError', 'QuotaExceededError');
+        }
+        return originalSetItem.call(this, clave, valor);
       });
 
-      expect(() => encolarVenta(crearVenta())).not.toThrow();
+      encolarVenta(crearVenta({ idCliente: 'v-salvada' }));
+
+      expect(leerCatalogo()).toBeNull();
+      expect(leerVentasPendientes().map((v) => v.idCliente)).toEqual(['v-salvada']);
+    });
+
+    it('lanza error claro si sigue sin espacio incluso después de borrar el catálogo', () => {
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new DOMException('QuotaExceededError', 'QuotaExceededError');
+      });
+
+      expect(() => encolarVenta(crearVenta({ idCliente: 'v-sin-espacio' }))).toThrow(
+        /No hay espacio en el equipo/i
+      );
       expect(errorSpy).toHaveBeenCalled();
+    });
+
+    it('lanza error claro si setItem no arroja excepción pero al releer la venta no quedó guardada', () => {
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        // Simula storage roto que descarta la escritura en silencio
+      });
+
+      expect(() => encolarVenta(crearVenta({ idCliente: 'v-fantasma' }))).toThrow(
+        /No se pudo confirmar que la venta quedara guardada/i
+      );
     });
   });
 });

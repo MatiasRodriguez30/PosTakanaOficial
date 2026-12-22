@@ -38,13 +38,27 @@ export const leerVentasPendientes = () => {
   }
 };
 
-const guardarVentas = (ventas) => {
+const escribirVentas = (ventas) => {
+  const serializado = JSON.stringify(ventas);
   try {
-    localStorage.setItem(CLAVE_VENTAS, JSON.stringify(ventas));
-  } catch (e) {
-    console.error('No se pudieron guardar las ventas pendientes en el equipo', e);
+    localStorage.setItem(CLAVE_VENTAS, serializado);
+  } catch {
+    // Antes de rendirse, libera espacio borrando el catálogo cacheado (se vuelve a bajar)
+    try {
+      localStorage.removeItem(CLAVE_CATALOGO);
+      localStorage.setItem(CLAVE_VENTAS, serializado);
+    } catch (e2) {
+      console.error('No se pudieron guardar las ventas pendientes en el equipo', e2);
+      throw new Error(
+        'No hay espacio en el equipo para guardar la venta sin conexión. Liberá espacio e intentá de nuevo.'
+      );
+    }
   }
   window.dispatchEvent(new Event(EVENTO_VENTAS));
+};
+
+const guardarVentas = (ventas) => {
+  escribirVentas(ventas);
 };
 
 export const nuevoIdVenta = () =>
@@ -57,7 +71,31 @@ export const encolarVenta = (venta) => {
   if (venta?.idCliente && pendientes.some((v) => v.idCliente === venta.idCliente)) {
     return;
   }
-  guardarVentas([...pendientes, venta]);
+  const siguientes = [...pendientes, venta];
+  guardarVentas(siguientes);
+
+  // Releer y confirmar que la venta realmente quedó persistida en el equipo
+  const estaGuardada = () => {
+    const confirmadas = leerVentasPendientes();
+    return venta?.idCliente
+      ? confirmadas.some((v) => v.idCliente === venta.idCliente)
+      : confirmadas.length > pendientes.length;
+  };
+
+  if (!estaGuardada()) {
+    // Último intento liberando el catálogo guardado
+    try {
+      localStorage.removeItem(CLAVE_CATALOGO);
+    } catch {
+      // ignorar
+    }
+    guardarVentas(siguientes);
+    if (!estaGuardada()) {
+      throw new Error(
+        'No se pudo confirmar que la venta quedara guardada en el equipo. Liberá espacio e intentá de nuevo.'
+      );
+    }
+  }
 };
 
 export const descartarVenta = (idCliente) =>

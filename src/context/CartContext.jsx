@@ -101,18 +101,20 @@ export const CartProvider = ({ children }) => {
   const getItemKey = (product) =>
     `${product.id}-${product.selectedPtp?.id ?? 'noptp'}`;
 
-  const addToCart = useCallback((product) => {
+  const addToCart = useCallback((product, cantidad = 1) => {
+    const cant = Number(cantidad);
+    if (!Number.isFinite(cant) || cant <= 0) return;
     const key = getItemKey(product);
     setCartItems((prev) => {
       const existing = prev.find((item) => item._key === key);
       if (existing) {
         return prev.map((item) =>
           item._key === key
-            ? { ...item, cantidad: item.cantidad + 1 }
+            ? { ...item, cantidad: item.cantidad + cant }
             : item
         );
       }
-      return [...prev, { ...product, _key: key, cantidad: 1 }];
+      return [...prev, { ...product, _key: key, cantidad: cant }];
     });
   }, []);
 
