@@ -47,7 +47,7 @@ export default function CantidadTicket({ cantidad, precio, presentacion, onCambi
         <button
           type="button"
           onClick={() => onCambiar(Math.max(0.01, Math.round((cantidad - 0.5) * 100) / 100))}
-          className="w-8 h-8 flex items-center justify-center rounded-md bg-slate-100 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors"
+          className="w-10 h-10 flex items-center justify-center rounded-md bg-slate-100 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors"
           aria-label="Restar media unidad"
           title="Restar 0,5"
         >
@@ -66,12 +66,12 @@ export default function CantidadTicket({ cantidad, precio, presentacion, onCambi
           }}
           onBlur={() => setTexto(null)}
           aria-label="Cantidad"
-          className="w-16 h-8 text-center rounded-md bg-white dark:bg-slate-900 border border-slate-400 dark:border-slate-600 text-slate-900 dark:text-slate-100 text-sm font-medium tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-700 dark:focus:ring-brand-400"
+          className="w-16 h-10 text-center rounded-md bg-white dark:bg-slate-900 border border-slate-400 dark:border-slate-600 text-slate-900 dark:text-slate-100 text-sm font-medium tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-700 dark:focus:ring-brand-400"
         />
         <button
           type="button"
           onClick={() => onCambiar(Math.round((cantidad + 0.5) * 100) / 100)}
-          className="w-8 h-8 flex items-center justify-center rounded-md bg-slate-100 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors"
+          className="w-10 h-10 flex items-center justify-center rounded-md bg-slate-100 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors"
           aria-label="Sumar media unidad"
           title="Sumar 0,5"
         >
@@ -83,7 +83,7 @@ export default function CantidadTicket({ cantidad, precio, presentacion, onCambi
             type="button"
             onClick={() => setImporte('')}
             title="Cargar por importe: el cliente pide $500, $1300…"
-            className="ml-auto h-8 whitespace-nowrap px-2.5 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+            className="ml-auto h-10 whitespace-nowrap px-2.5 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
           >
             $ Por importe
           </button>
@@ -110,7 +110,7 @@ export default function CantidadTicket({ cantidad, precio, presentacion, onCambi
               onBlur={confirmarImporte}
               placeholder="500"
               aria-label="Importe en pesos"
-              className="w-24 h-8 text-right px-2 rounded-md bg-white dark:bg-slate-900 border border-brand-700 dark:border-brand-400 text-slate-900 dark:text-slate-100 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-700"
+              className="w-24 h-10 text-right px-2 rounded-md bg-white dark:bg-slate-900 border border-brand-700 dark:border-brand-400 text-slate-900 dark:text-slate-100 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-700"
             />
           </div>
         )}

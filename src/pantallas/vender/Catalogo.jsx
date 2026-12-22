@@ -24,11 +24,11 @@ const Producto = memo(function Producto({ producto, enTicket, onAgregar, stock }
   return (
     <li className="flex gap-3 px-3 py-2.5 bg-white dark:bg-slate-800 border-b md:border md:rounded-lg border-slate-200 dark:border-slate-700">
       {producto.imgUrlProducto && (
-        <img src={`${getApiUrl()}${producto.imgUrlProducto}`} alt="" loading="lazy" width="56" height="56" className="w-14 h-14 rounded object-cover shrink-0 bg-slate-100" />
+        <img src={`${getApiUrl()}${producto.imgUrlProducto}`} alt="" loading="lazy" onError={(e) => { e.currentTarget.hidden = true; }} width="56" height="56" className="w-14 h-14 rounded object-cover shrink-0 bg-slate-100" />
       )}
-      <div className="min-w-0 flex-1">
-        <h3 className="font-semibold leading-snug [overflow-wrap:anywhere]">{producto.nombre}</h3>
-        <div className="mt-1.5 flex flex-wrap gap-2">
+      <div className={`min-w-0 flex-1 ${producto.presentaciones?.length === 1 ? 'flex items-center gap-3 md:block' : ''}`}>
+        <h3 className="flex-1 font-semibold leading-snug [overflow-wrap:anywhere]">{producto.nombre}</h3>
+        <div className={`flex flex-wrap gap-2 ${producto.presentaciones?.length === 1 ? 'shrink-0 md:mt-1.5' : 'mt-1.5'}`}>
           {ordenadas(producto.presentaciones).map((p) => {
             const cantidad = enTicket.get(p.id);
             const hay = stock?.get(p.id);

@@ -13,6 +13,7 @@ import { ir, useRuta } from './ruta';
 import { EVENTO_ACTUALIZACION_SW } from './pwa';
 import { Avisos, avisar, Boton, Cargando, Hoja } from './ui';
 import Logo from './ui/Logo';
+import Contencion from './ui/Contencion';
 
 const TODOS = ['admin', 'vendedor', 'invitado'];
 const VENDEN = ['admin', 'vendedor'];
@@ -103,7 +104,7 @@ function Principal() {
 
       <main className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden relative">
         <EstadoConexion />
-        <Suspense fallback={<Cargando />}><Vista key={actual.id} /></Suspense>
+        <Contencion key={actual.id}><Suspense fallback={<Cargando />}><Vista /></Suspense></Contencion>
       </main>
 
       <nav aria-label="Pantallas" className="md:hidden shrink-0 flex bg-brand-900 dark:bg-brand-950 text-brand-100 pb-[env(safe-area-inset-bottom)]">
@@ -145,5 +146,5 @@ function Principal() {
 }
 
 export default function App() {
-  return <AuthProvider><ModulosProvider><CartProvider><Principal /></CartProvider></ModulosProvider></AuthProvider>;
+  return <Contencion><AuthProvider><ModulosProvider><CartProvider><Principal /></CartProvider></ModulosProvider></AuthProvider></Contencion>;
 }

@@ -159,8 +159,8 @@ export default function Vender() {
       <div className="hidden md:block shrink-0 w-[19rem] lg:w-[25rem] 3xl:w-[29rem] border-l border-slate-200 dark:border-slate-700">
         <Ticket onCobrar={cobrarYa} onElegirCliente={() => setVentana('cliente')} />
       </div>
-      <Hoja abierta={ventana === 'ticket'} onCerrar={() => setVentana(null)} titulo="Venta en curso">
-        <div className="-mx-5 -my-4 h-[72dvh]"><Ticket onCobrar={cobrarYa} onElegirCliente={() => setVentana('cliente')} /></div>
+      <Hoja abierta={ventana === 'ticket'} onCerrar={() => setVentana(null)} titulo="Ticket">
+        <div className="-mx-5 -my-4 h-[72dvh]"><Ticket enHoja onCobrar={cobrarYa} onElegirCliente={() => setVentana('cliente')} /></div>
       </Hoja>
       <ElegirCliente abierta={ventana === 'cliente'} onCerrar={() => setVentana(null)} onElegir={(c) => { cart.setCliente(c); setVentana(null); avisar(`Venta de ${c.nombre}`); }} />
       <Cobro abierta={ventana === 'cobro'} onCerrar={() => { setVentana(null); if (window.matchMedia?.('(pointer: fine)').matches) campo.current?.focus(); }} mediosPago={mediosPago} onCobrada={alCobrar} />

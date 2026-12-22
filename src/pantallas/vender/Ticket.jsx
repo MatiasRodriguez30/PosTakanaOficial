@@ -23,7 +23,7 @@ export function ResumenTotal({ cart }) {
   );
 }
 
-export default function Ticket({ onCobrar, onElegirCliente }) {
+export default function Ticket({ onCobrar, onElegirCliente, enHoja = false }) {
   const cart = useContext(CartContext);
   const { activo } = useModulos();
   const [verEspera, setVerEspera] = useState(false);
@@ -38,7 +38,7 @@ export default function Ticket({ onCobrar, onElegirCliente }) {
   return (
     <section aria-label="Ticket" className="h-full min-h-0 flex flex-col bg-white dark:bg-slate-800">
       <header className="shrink-0 flex items-center gap-1 pl-4 pr-1 py-1 border-b border-slate-200 dark:border-slate-700">
-        <h2 className="flex-1 font-bold text-lg">Ticket</h2>
+        {enHoja ? <span className="flex-1 text-slate-600 dark:text-slate-400">{cartItems.length} {cartItems.length === 1 ? 'producto' : 'productos'}</span> : <h2 className="flex-1 font-bold text-lg">Ticket</h2>}
         {enEspera.length > 0 && <Boton variante="plano" onClick={() => setVerEspera(true)}>En espera ({enEspera.length})</Boton>}
         <BotonIcono icono={PauseCircle} etiqueta="Dejar en espera y atender a otro" disabled={vacio} onClick={() => { cart.estacionar(); avisar('La venta quedó en espera'); }} />
       </header>

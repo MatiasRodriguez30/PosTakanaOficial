@@ -50,7 +50,7 @@ export default function ElegirCliente({ abierta, onCerrar, onElegir }) {
   return (
     <Hoja abierta={abierta} onCerrar={onCerrar} titulo="¿Quién compra?" bloqueada={guardando}>
       <form onSubmit={(e) => { if (esNuevo) darDeAlta(e); else { e.preventDefault(); if (encontrados?.length === 1) onElegir(encontrados[0]); } }} className="space-y-4">
-        <Campo etiqueta="DNI o nombre"><input autoFocus autoComplete="off" value={texto} onChange={(e) => setTexto(e.target.value)} className="!h-12 text-lg" /></Campo>
+        <Campo etiqueta="DNI o nombre"><input data-foco autoComplete="off" value={texto} onChange={(e) => setTexto(e.target.value)} className="!h-12 text-lg" /></Campo>
         {error && <MensajeError>{error}</MensajeError>}
         {encontrados?.length > 0 && (
           <ul className="divide-y divide-slate-200 dark:divide-slate-700 border-y border-slate-200 dark:border-slate-700">

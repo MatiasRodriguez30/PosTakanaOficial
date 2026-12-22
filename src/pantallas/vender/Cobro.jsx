@@ -71,7 +71,8 @@ export default function Cobro({ abierta, onCerrar, mediosPago, onCobrada }) {
   const cart = useContext(CartContext);
   const { user } = useContext(AuthContext);
   const { activo } = useModulos();
-  const [codMedio, setCodMedio] = useState(null);
+  const [elegido, setCodMedio] = useState(null); // null = el medio por defecto
+  const codMedio = elegido ?? (mediosPago.find((m) => m.is_default) || mediosPago[0])?.codMedioPago ?? null;
   const [recibido, setRecibido] = useState(0);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState('');
@@ -80,10 +81,8 @@ export default function Cobro({ abierta, onCerrar, mediosPago, onCobrada }) {
 
   useEffect(() => {
     if (!abierta) return;
-    setCodMedio((mediosPago.find((m) => m.is_default) || mediosPago[0])?.codMedioPago ?? null);
-    setRecibido(0); setError(''); setHecha(null);
-    // Sólo al abrir: si el catálogo se refresca en el medio, no cambia lo elegido.
-  }, [abierta]); // eslint-disable-line react-hooks/exhaustive-deps
+    setCodMedio(null); setRecibido(0); setError(''); setHecha(null);
+  }, [abierta]);
 
   const medio = mediosPago.find((m) => m.codMedioPago === codMedio);
   const efectivo = !!medio && (medio.esEfectivo ?? /efectivo/i.test(medio.nombreMedioPago));
@@ -115,9 +114,10 @@ export default function Cobro({ abierta, onCerrar, mediosPago, onCobrada }) {
   };
 
   return (
-    <Hoja abierta={abierta} onCerrar={onCerrar} titulo={hecha ? 'Listo' : 'Cobrar'} bloqueada={enviando}>
+    <Hoja abierta={abierta} onCerrar={onCerrar} titulo={hecha ? 'Listo' : 'Cobrar'} bloqueada={enviando}
+      pie={!hecha && <Boton type="submit" form="cobro" variante="cobrar" data-foco ocupado={enviando} disabled={!medio || vuelto < 0 || !cart.cartItems.length} className="w-full !min-h-[60px] !text-xl">Cobrar {formatearPesos(cart.total)}</Boton>}>
       {hecha ? <Cobrada hecha={hecha} onNueva={onCerrar} /> : (
-        <form onSubmit={(e) => { e.preventDefault(); confirmar(); }} className="space-y-5">
+        <form id="cobro" onSubmit={(e) => { e.preventDefault(); confirmar(); }} className="space-y-5">
           <ResumenTotal cart={cart} />
           <fieldset>
             <legend className="font-semibold mb-1.5">¿Cómo paga?</legend>
@@ -135,14 +135,13 @@ export default function Cobro({ abierta, onCerrar, mediosPago, onCobrada }) {
                 {pagos.map((p) => <button key={p} type="button" aria-pressed={recibido === p} onClick={() => setRecibido(p)} className={`${opcion(recibido === p)} !min-h-[44px] tabular-nums`}>{formatearPesos(p).replace(/,00$/, '')}</button>)}
                 <input inputMode="numeric" placeholder="Otro" aria-label="Con cuánto paga, en pesos" value={recibido ? recibido.toLocaleString('es-AR') : ''} onChange={(e) => setRecibido(aPesos(e.target.value))} className="input-base h-11 !w-28 tabular-nums" />
               </div>
-              <p aria-live="polite" className={`mt-2 min-h-[2rem] flex items-baseline justify-between font-semibold ${vuelto < 0 ? 'text-red-700 dark:text-red-300' : ''}`}>
+              <p aria-live="polite" className={`mt-2 min-h-[2.25rem] flex items-baseline justify-between font-semibold ${vuelto < 0 ? 'text-red-700 dark:text-red-300' : ''}`}>
                 {recibido > 0 && <><span>{vuelto < 0 ? 'Falta' : 'Vuelto'}</span><span className="font-precio font-bold text-3xl tabular-nums">{formatearPesos(Math.abs(vuelto))}</span></>}
               </p>
             </fieldset>
           )}
           {activo('descuentos') && <Descuento cart={cart} />}
           {error && <MensajeError>{error}</MensajeError>}
-          <Boton type="submit" variante="cobrar" autoFocus ocupado={enviando} disabled={!medio || vuelto < 0 || !cart.cartItems.length} className="w-full !min-h-[60px] !text-xl">Cobrar {formatearPesos(cart.total)}</Boton>
         </form>
       )}
     </Hoja>

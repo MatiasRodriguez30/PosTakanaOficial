@@ -66,6 +66,8 @@ export function Hoja({ abierta, onCerrar, titulo, children, pie, ancho = '34rem'
     const d = ref.current;
     if (!abierta || !d) return undefined;
     if (d.showModal) { if (!d.open) d.showModal(); } else d.setAttribute('open', '');
+    // <dialog> enfoca lo primero que encuentra (la X): se prefiere lo marcado con data-foco.
+    d.querySelector('[data-foco]')?.focus();
     return () => { if (d.close && d.open) d.close(); else d.removeAttribute('open'); };
   }, [abierta]);
 
