@@ -58,7 +58,7 @@ export default function Ticket({ onCobrar, onElegirCliente, enHoja = false }) {
       ) : (
         <ul className="flex-1 min-h-0 overflow-y-auto overscroll-contain divide-y divide-dashed divide-slate-300 dark:divide-slate-600">
           {cartItems.map((item) => (
-            <li key={item._key} className="pl-4 pr-1 py-2.5">
+            <li key={item._key} data-renglon={item.selectedPtp?.id} className="pl-4 pr-1 py-2.5">
               <div className="flex items-start gap-2">
                 <div className="flex-1 min-w-0">
                   <p className="font-semibold leading-snug [overflow-wrap:anywhere]">{item.nombre}</p>

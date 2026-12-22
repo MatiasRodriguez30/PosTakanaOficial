@@ -6,11 +6,15 @@ import { buscar, buscarPorCodigo } from '../buscarLocal';
 import { escanear, useLector } from '../escaner';
 import { AuthContext } from '../context/AuthContext';
 import { CartContext } from '../context/CartContext';
+import { cuantosFiltros, entraEnTamano, filtrar, ORDENES, precioPorKilo, SIN_FILTROS } from '../filtros';
+import { useFlechas } from '../teclado';
+import BarraFiltros from '../ui/BarraFiltros';
 import { ordenarPorBusqueda, useBusquedaInteligente } from '../busqueda';
 import { formatearPesos, reproducirBeepEscaneo } from '../formato';
 import { avisar, Boton, BotonIcono, Cargando, MensajeError, Vacio } from '../ui';
 import { kilosDe, ordenadas, tamanio } from './vender/Catalogo';
 
+const ORDENES_PRECIOS = ORDENES.filter(([id]) => id !== 'vendidos');
 const entero = (valor) => formatearPesos(valor).replace(/,00$/, '');
 
 // "¿Cuánto sale?" con el cliente enfrente: se lee a un metro de la pantalla.
@@ -44,13 +48,16 @@ function Grande({ producto, presentacion, onAgregar }) {
 }
 
 export default function Precios() {
-  const { productos, cargando, refrescar } = useCatalogo();
+  const { productos, categorias, cargando, refrescar } = useCatalogo();
   const { user } = useContext(AuthContext);
   const { addToCart } = useContext(CartContext);
   const [texto, setTexto] = useState('');
   const [elegido, setElegido] = useState(null); // { producto, presentacion }
   const [desconocido, setDesconocido] = useState('');
+  const [filtros, setFiltros] = useState(SIN_FILTROS);
   const campo = useRef(null);
+  const lista = useRef(null);
+  const flechas = useFlechas(lista, campo);
   const consulta = useDeferredValue(texto.trim());
 
   const porCodigo = (codigo) => {
@@ -71,7 +78,11 @@ export default function Precios() {
 
   const locales = useMemo(() => (consulta ? buscar(productos, consulta, { limite: 40 }) : []), [productos, consulta]);
   const inteligente = useBusquedaInteligente(consulta && !locales.length ? consulta : '');
-  const resultados = locales.length || !inteligente ? locales : ordenarPorBusqueda(productos, inteligente).map((producto) => ({ producto, presentacion: null }));
+  const recorriendo = cuantosFiltros(filtros) > 0; // con un filtro puesto se recorre la lista sin escribir nada
+  const hallados = !consulta ? productos.map((producto) => ({ producto, presentacion: null })) : locales.length || !inteligente ? locales : ordenarPorBusqueda(productos, inteligente).map((producto) => ({ producto, presentacion: null }));
+  const base = hallados.map((r) => r.producto);
+  const porProducto = new Map(hallados.map((r) => [r.producto, r]));
+  const resultados = consulta || recorriendo ? filtrar(base, filtros, { conservarOrden: !!consulta }).map((p) => porProducto.get(p)) : [];
   const mostrar = consulta ? (resultados.length === 1 ? resultados[0] : null) : elegido;
 
   const agregar = user?.rol === 'invitado' ? null : (producto, presentacion) => {
@@ -96,20 +107,21 @@ export default function Precios() {
       <form role="search" onSubmit={alEnter} className="shrink-0 flex gap-2 p-3 md:px-6 md:pt-6">
         <div className="relative flex-1">
           <Search size={21} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-600 dark:text-slate-400 pointer-events-none" aria-hidden="true" />
-          <input ref={campo} type="text" enterKeyHint="search" autoComplete="off" aria-label="Buscar precio por nombre, tamaño o código" placeholder="¿Cuánto sale…?" value={texto} onChange={(e) => cambiar(e.target.value)} className="input-base !h-14 !pl-12 !pr-12 !text-xl" />
+          <input ref={campo} type="text" enterKeyHint="search" autoComplete="off" aria-label="Buscar precio por nombre, tamaño o código" placeholder="¿Cuánto sale…?" value={texto} onChange={(e) => cambiar(e.target.value)} onKeyDown={flechas.enCampo} className="input-base !h-14 !pl-12 !pr-12 !text-xl" />
           {texto && <BotonIcono icono={X} etiqueta="Borrar búsqueda" onClick={() => { cambiar(''); campo.current?.focus(); }} className="absolute right-1 top-1.5" />}
         </div>
         <Boton variante="primario" icono={ScanLine} onClick={usarCamara} aria-label="Escanear con la cámara" className="!min-h-[56px]"><span className="hidden sm:inline">Escanear</span></Boton>
       </form>
-      <div aria-live="polite" className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col px-3 md:px-6 pb-6">
+      <BarraFiltros productos={base} categorias={categorias} valor={filtros} ordenes={ORDENES_PRECIOS} onCambiar={(f) => { setFiltros(f); setElegido(null); setDesconocido(''); }} className="shrink-0 px-3 md:px-6 pb-3" />
+      <div ref={lista} onKeyDown={flechas.enLista} aria-live="polite" className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col px-3 md:px-6 pb-6">
         {mostrar ? <Grande {...mostrar} onAgregar={agregar} />
-          : consulta && resultados.length ? (
+          : !desconocido && resultados.length ? (
             <ul className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 divide-y divide-slate-200 dark:divide-slate-700">
               {resultados.map((r) => (
                 <li key={r.producto.id}>
-                  <button type="button" onClick={() => { cambiar(''); setElegido(r); }} className="w-full min-h-[60px] px-4 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-left hover:bg-slate-50 dark:hover:bg-slate-700">
+                  <button type="button" data-flecha onClick={() => { cambiar(''); setElegido(r); }} className="w-full min-h-[60px] px-4 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-left hover:bg-slate-50 dark:hover:bg-slate-700">
                     <span className="flex-1 min-w-[9rem] text-lg font-semibold">{r.producto.nombre}</span>
-                    {ordenadas(r.producto.presentaciones).map((p) => <span key={p.id} className="flex items-center gap-2"><span className="text-slate-600 dark:text-slate-300">{tamanio(p)}</span><span className="etiqueta !text-2xl">{entero(p.precio)}</span></span>)}
+                    {ordenadas(r.producto.presentaciones).filter((p) => entraEnTamano(p, filtros.tamanos)).map((p) => <span key={p.id} className="flex items-center gap-2"><span className="text-slate-600 dark:text-slate-300">{tamanio(p)}{filtros.orden === 'kilo' && precioPorKilo(p) && ` · ${entero(Math.round(precioPorKilo(p)))} el kg`}</span><span className="etiqueta !text-2xl">{entero(p.precio)}</span></span>)}
                   </button>
                 </li>
               ))}
@@ -117,7 +129,7 @@ export default function Precios() {
           )
             : cargando && !productos.length ? <Cargando texto="Trayendo los precios…" />
               : !productos.length ? <MensajeError onReintentar={refrescar}>No hay precios para mostrar. Puede ser la conexión.</MensajeError>
-                : consulta || desconocido ? <Vacio icono={SearchX} titulo={desconocido ? `El código ${desconocido} no está cargado` : `Nada con “${consulta}”`}>Probá con otra palabra o buscalo por la marca.</Vacio>
+                : consulta || desconocido || recorriendo ? <Vacio icono={SearchX} titulo={desconocido ? `El código ${desconocido} no está cargado` : consulta ? `Nada con “${consulta}”` : 'Nada con esos filtros'}>Probá con otra palabra o buscalo por la marca.</Vacio>
                   : <Vacio icono={ScanBarcode} titulo="Pasá el lector o escribí el nombre">El precio aparece acá, bien grande.</Vacio>}
       </div>
     </div>

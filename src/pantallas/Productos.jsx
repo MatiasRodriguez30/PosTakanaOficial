@@ -1,7 +1,7 @@
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Barcode,
-  FileDown,
+  Printer,
   Package,
   Percent,
   Plus,
@@ -12,6 +12,9 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import { cuantosFiltros, filtrar, ORDENES, SIN_FILTROS } from '../filtros';
+import ModalEtiquetas from './productos/ModalEtiquetas';
+import BarraFiltros from '../ui/BarraFiltros';
 import { api, getApiUrl } from '../api';
 import { buscarPorCodigo } from '../buscarLocal';
 import { useCatalogo } from '../catalogo';
@@ -52,6 +55,9 @@ function useEnLinea() {
   return enLinea;
 }
 
+const ORDENES_PLANILLA = ORDENES.filter(([id]) => id !== 'vendidos');
+const ORDENES_ADMIN = [...ORDENES_PLANILLA, ['recargo', 'Menor recargo primero']];
+
 export default function Productos() {
   const { productos, categorias, presentaciones, cargando, desactualizado, refrescar } =
     useCatalogo();
@@ -62,7 +68,7 @@ export default function Productos() {
   const soloLectura = !enLinea;
 
   const [texto, setTexto] = useState('');
-  const [codCategoria, setCodCategoria] = useState('');
+  const [filtros, setFiltros] = useState(SIN_FILTROS);
   const [filtroRapido, setFiltroRapido] = useState(null);
   const [seleccionados, setSeleccionados] = useState(() => new Set());
   const consulta = useDeferredValue(texto);
@@ -77,7 +83,7 @@ export default function Productos() {
   const [modalPapelera, setModalPapelera] = useState(false);
   const [modalCompletar, setModalCompletar] = useState(false);
   const [codigoDesconocido, setCodigoDesconocido] = useState('');
-  const [generandoPdf, setGenerandoPdf] = useState(false);
+  const [modalEtiquetas, setModalEtiquetas] = useState(null); // ids de producto con los que abre | null
 
   const buscadorRef = useRef(null);
 
@@ -139,15 +145,18 @@ export default function Productos() {
     [productos, costosMap, verCostos]
   );
 
-  const filtrados = useMemo(
+  const sinCategorias = useMemo(
     () =>
       filtrarProductos(productos, {
         texto: consulta,
         filtroRapido,
-        codCategoria: codCategoria || null,
         costosMap,
       }),
-    [productos, consulta, filtroRapido, codCategoria, costosMap]
+    [productos, consulta, filtroRapido, costosMap]
+  );
+  const filtrados = useMemo(
+    () => filtrar(sinCategorias, filtros, { costos: costosMap, conservarOrden: !!consulta.trim() }),
+    [sinCategorias, filtros, costosMap, consulta]
   );
 
   const totalPresentaciones = useMemo(
@@ -243,30 +252,6 @@ export default function Productos() {
     }
   };
 
-  const descargarEtiquetas = async () => {
-    setGenerandoPdf(true);
-    try {
-      const token = localStorage.getItem('TAKANA_TOKEN');
-      const respuesta = await fetch(`${getApiUrl()}/api/productos/etiquetas-internas.pdf`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (!respuesta.ok) throw new Error(`No se pudo generar el PDF (HTTP ${respuesta.status})`);
-      const url = URL.createObjectURL(await respuesta.blob());
-      const enlace = document.createElement('a');
-      enlace.href = url;
-      enlace.download = 'etiquetas-codigos-internos.pdf';
-      document.body.appendChild(enlace);
-      enlace.click();
-      enlace.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 10000);
-      await refrescar();
-    } catch (e) {
-      avisar.error(e.message || 'No se pudieron generar las etiquetas.');
-    } finally {
-      setGenerandoPdf(false);
-    }
-  };
-
   const toggleSeleccion = (id) => {
     setSeleccionados((prev) => {
       const next = new Set(prev);
@@ -302,7 +287,7 @@ export default function Productos() {
     ...(verCostos ? [{ id: 'sinCosto', texto: 'Sin costo', cuenta: conteos.sinCosto }] : []),
   ];
 
-  const hayFiltrosActivos = Boolean(texto.trim() || codCategoria || filtroRapido);
+  const hayFiltrosActivos = Boolean(texto.trim() || cuantosFiltros(filtros) || filtroRapido);
 
   return (
     <div className="flex flex-col h-full min-h-0">
@@ -342,15 +327,14 @@ export default function Productos() {
         </Boton>
         <Boton
           variante="secundario"
-          icono={FileDown}
-          ocupado={generandoPdf}
+          icono={Printer}
           disabled={soloLectura}
-          onClick={descargarEtiquetas}
-          title="Descargar PDF de etiquetas con códigos internos"
-          className="hidden sm:inline-flex !min-h-[38px] md:!min-h-[44px] !px-2.5 md:!px-3 text-xs sm:text-sm"
+          onClick={() => setModalEtiquetas([...seleccionados])}
+          title="Imprimir etiquetas con código de barras"
+          aria-label="Etiquetas"
+          className="!min-h-[38px] md:!min-h-[44px] !px-2.5 md:!px-3 text-xs sm:text-sm"
         >
-          <span className="hidden xl:inline">Etiquetas PDF</span>
-          <span className="xl:hidden">PDF</span>
+          <span className="hidden sm:inline">Etiquetas</span>
         </Boton>
         <Boton
           variante="secundario"
@@ -442,20 +426,10 @@ export default function Productos() {
             </Boton>
           </div>
 
-          <select
-            aria-label="Filtrar por categoría"
-            value={codCategoria}
-            onChange={(e) => setCodCategoria(e.target.value)}
-            className="input-base h-11 w-full sm:w-52 shrink-0"
-          >
-            <option value="">Todas las categorías</option>
-            {categorias.map((c) => (
-              <option key={c.codCategoria} value={c.codCategoria}>
-                {c.nombreCategoria}
-              </option>
-            ))}
-          </select>
         </div>
+
+        <BarraFiltros productos={sinCategorias} categorias={categorias} valor={filtros} onCambiar={setFiltros}
+          conTamanos={false} ordenes={verCostos ? ORDENES_ADMIN : ORDENES_PLANILLA} />
 
         <div
           role="group"
@@ -538,7 +512,7 @@ export default function Productos() {
               <Boton
                 onClick={() => {
                   setTexto('');
-                  setCodCategoria('');
+                  setFiltros(SIN_FILTROS);
                   setFiltroRapido(null);
                 }}
               >
@@ -599,6 +573,8 @@ export default function Productos() {
         onRefrescarCatalogo={refrescar}
       />
 
+      <ModalEtiquetas abierta={modalEtiquetas !== null} iniciales={modalEtiquetas || []} productos={productos}
+        onCerrar={() => setModalEtiquetas(null)} onHecho={() => refrescar({ trasCambio: true })} />
       <ModalAumento
         abierta={modalAumento}
         onCerrar={() => setModalAumento(false)}

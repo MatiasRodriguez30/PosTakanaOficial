@@ -89,6 +89,20 @@ export default function Cobro({ abierta, onCerrar, mediosPago, onCobrada }) {
   const vuelto = efectivo && recibido ? Math.round((recibido - cart.total) * 100) / 100 : 0;
   const pagos = useMemo(() => sugerirPagos(cart.total), [cart.total]);
 
+  // 1, 2, 3 = cómo paga. Se espera un instante: un lector manda muchos números seguidos y no tiene que cambiar nada.
+  const espera = useRef(null);
+  useEffect(() => {
+    if (!abierta || hecha) return undefined;
+    const tecla = (e) => {
+      clearTimeout(espera.current);
+      if (e.target.closest?.('input, textarea, select') || e.ctrlKey || e.altKey || e.metaKey) return;
+      const m = /^[1-9]$/.test(e.key) && mediosPago[Number(e.key) - 1];
+      if (m) espera.current = setTimeout(() => { if (!mandando.current) setCodMedio(m.codMedioPago); }, 80);
+    };
+    window.addEventListener('keydown', tecla);
+    return () => { clearTimeout(espera.current); window.removeEventListener('keydown', tecla); };
+  }, [abierta, hecha, mediosPago]);
+
   const confirmar = async () => {
     if (mandando.current || !medio || vuelto < 0) return;
     mandando.current = true;
@@ -122,8 +136,8 @@ export default function Cobro({ abierta, onCerrar, mediosPago, onCobrada }) {
           <fieldset>
             <legend className="font-semibold mb-1.5">¿Cómo paga?</legend>
             <div className="grid grid-cols-2 gap-2">
-              {mediosPago.map((m) => (
-                <button key={m.codMedioPago} type="button" aria-pressed={m.codMedioPago === codMedio} onClick={() => setCodMedio(m.codMedioPago)} className={opcion(m.codMedioPago === codMedio)}>{m.nombreMedioPago}</button>
+              {mediosPago.map((m, i) => (
+                <button key={m.codMedioPago} type="button" aria-pressed={m.codMedioPago === codMedio} onClick={() => setCodMedio(m.codMedioPago)} className={opcion(m.codMedioPago === codMedio)}>{m.nombreMedioPago}{i < 9 && <kbd aria-hidden="true" className="hidden lg:inline ml-2 font-sans text-sm font-medium opacity-70">{i + 1}</kbd>}</button>
               ))}
             </div>
           </fieldset>
