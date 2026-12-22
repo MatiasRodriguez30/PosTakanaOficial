@@ -47,6 +47,33 @@ describe('CartContext', () => {
     expect(result.current.total).toBe(50000);
   });
 
+  it('addToCart(producto, cantidad) soporta cantidad inicial y suma esa cantidad si ya existe (Deshacer)', () => {
+    const { result } = renderHook(useCart, { wrapper });
+
+    // Reponer un renglón eliminado con cantidad decimal (ej. Deshacer)
+    act(() => {
+      result.current.addToCart(prodSuelto, 2.5);
+    });
+    expect(result.current.cartItems).toHaveLength(1);
+    expect(result.current.cartItems[0].cantidad).toBe(2.5);
+    expect(result.current.total).toBe(3750);
+
+    // Si ya está en el ticket, suma la cantidad indicada
+    act(() => {
+      result.current.addToCart(prodSuelto, 0.5);
+    });
+    expect(result.current.cartItems[0].cantidad).toBe(3);
+    expect(result.current.total).toBe(4500);
+
+    // Cantidades inválidas se ignoran
+    act(() => {
+      result.current.addToCart(prodSuelto, 0);
+      result.current.addToCart(prodSuelto, -2);
+      result.current.addToCart(prodSuelto, NaN);
+    });
+    expect(result.current.cartItems[0].cantidad).toBe(3);
+  });
+
   it('separa en renglones distintos el mismo producto con presentaciones distintas (bolsa vs suelto)', () => {
     const { result } = renderHook(useCart, { wrapper });
 

@@ -1,4 +1,5 @@
 import { api } from './api';
+import { refrescarCatalogo } from './catalogo';
 import { formatearCantidad, redondearCentavos } from './formato';
 import { encolarVenta, nuevoIdVenta } from './sinConexion';
 
@@ -86,6 +87,13 @@ export async function cobrar({ cart, codMedioPago, usuario, timeoutMs = TIMEOUT_
     if (error?.sinConexion) {
       encolarVenta(ventaParaCola);
       return { venta: ventaParaCola, enCola: true };
+    }
+    if (error?.status === 409) {
+      try {
+        await refrescarCatalogo();
+      } catch {
+        // No ocultar el 409 original si el refresco también falla
+      }
     }
     throw error;
   }
