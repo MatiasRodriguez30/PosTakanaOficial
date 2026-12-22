@@ -106,8 +106,8 @@ export function Sabueso({ estado = 'reposo', miradaX = 0, miradaY = 0, className
           className="transition-opacity duration-200 ease-out motion-reduce:transition-none"
           style={{ opacity: esError ? 1 : 0 }}
         >
-          <path d="M93 66 L120 60 L120 71 L93 74 Z" fill="#171b18" />
-          <path d="M167 66 L140 60 L140 71 L167 74 Z" fill="#171b18" />
+          <path d="M93 58 L120 58 L120 64 L93 79 Z" fill="#171b18" />
+          <path d="M167 58 L140 58 L140 64 L167 79 Z" fill="#171b18" />
         </g>
 
         {/* Oreja izquierda (brazo izquierdo de la T; se pliega sobre el ojo en contraseña) */}

@@ -6,6 +6,7 @@ import { escanear } from '../../escaner';
 import { redondearCentavos, reproducirBeepEscaneo } from '../../formato';
 import { avisar, Boton, BotonIcono, Campo, Hoja } from '../../ui';
 import { errorDeNumero, ordenarPresentaciones, parsearNumeroEntrada, PRECIO_MAXIMO } from './helpers';
+import SelectorTamano from './SelectorTamano';
 import {
   PASOS_REDONDEO,
   formatearNumeroEditable,
@@ -19,7 +20,6 @@ import {
   recargoDe,
 } from './recargo';
 
-const ORDEN = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
 
 // Resumen siempre visible debajo de Costo -> Recargo % -> Precio.
 function ResumenRecargo({ precio, costo, brutoSinRedondeo, recargoTocado }) {
@@ -891,26 +891,16 @@ export default function FichaProducto({
                         Tamaño
                       </label>
                       <div className="flex gap-1.5">
-                        <select
-                          aria-label={`Tamaño renglón ${idx + 1}`}
+                        <SelectorTamano
+                          etiqueta={`Tamaño renglón ${idx + 1}`}
+                          tamanos={presentaciones}
+                          valor={p.codTipoPresentacion}
+                          usados={form.presentaciones.filter((_, i) => i !== idx).map((x) => x.codTipoPresentacion)}
                           disabled={soloLectura}
-                          value={p.codTipoPresentacion}
-                          onChange={(e) =>
-                            actualizarRenglon(idx, 'codTipoPresentacion', e.target.value)
-                          }
-                          className={`input-base h-10 flex-1 ${
-                            errores[`pres-${idx}-codTipoPresentacion`]
-                              ? '!border-red-700 dark:!border-red-400'
-                              : ''
-                          }`}
-                        >
-                          <option value="">Elegir…</option>
-                          {[...presentaciones].sort((a, b) => ORDEN.compare(a.nombreTipoPresentacion, b.nombreTipoPresentacion)).map((tp) => (
-                            <option key={tp.codTipoPresentacion} value={tp.codTipoPresentacion}>
-                              {tp.nombreTipoPresentacion}
-                            </option>
-                          ))}
-                        </select>
+                          error={!!errores[`pres-${idx}-codTipoPresentacion`]}
+                          onElegir={(cod) => actualizarRenglon(idx, 'codTipoPresentacion', cod)}
+                          onCrear={(nombre) => { setNuevoTamNombre(nombre); setNuevoTamIdx(idx); }}
+                        />
                         {!soloLectura && (
                           <button
                             type="button"
@@ -944,6 +934,7 @@ export default function FichaProducto({
                     <div className="flex gap-2">
                       <input
                         type="text"
+                        autoFocus
                         aria-label="Nombre del tamaño nuevo"
                         placeholder="Ej: 7,5kg, Bolsa 20kg, Unidad"
                         value={nuevoTamNombre}

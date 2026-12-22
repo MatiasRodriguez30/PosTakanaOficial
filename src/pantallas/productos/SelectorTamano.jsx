@@ -81,7 +81,7 @@ export default function SelectorTamano({ tamanos, valor, onElegir, onCrear, usad
         autoComplete="off" disabled={disabled} placeholder="Escribí 20 o elegí de la lista"
         value={texto ?? elegido?.nombreTipoPresentacion ?? ''}
         onFocus={(e) => { e.target.select(); abrir(); }} onClick={abrir} onBlur={cerrar} onKeyDown={alTeclear}
-        onChange={(e) => { setTexto(e.target.value); setAbierta(true); setMarcada(0); }}
+        onChange={(e) => { setTexto(/^\d{8,}$/.test(e.target.value) ? '' : e.target.value); /* un código escaneado no es un tamaño */ setAbierta(true); setMarcada(0); }}
         className={`input-base h-10 !pr-9 ${error ? '!border-red-700 dark:!border-red-400' : ''}`} />
       <ChevronDown size={17} aria-hidden="true" className="absolute right-2.5 top-3 pointer-events-none text-slate-600 dark:text-slate-400" />
       {abierta && (

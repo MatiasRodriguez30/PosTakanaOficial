@@ -81,3 +81,32 @@ test('dos ventas seguidas con F9 y Enter, y Enter apretado no saltea el resultad
     await expect(dialogo).toHaveCount(0);
   }
 });
+
+test('cargar un producto: escribir el tamaño, costo y recargo calculan el precio redondeado', async ({ page }, info) => {
+  await iniciarSesionUI(page);
+  await irAPantalla(page, 'productos');
+  await page.getByRole('button', { name: 'Nuevo' }).click();
+  const ficha = page.locator('dialog[open]').last();
+  await ficha.getByLabel('Nombre').fill(`Recargo ${info.project.name} ${Date.now() % 10000}`);
+  await ficha.locator('[aria-label="Categorías del producto"] button').first().click();
+  const tamano = ficha.getByRole('combobox', { name: 'Tamaño renglón 1' });
+  await tamano.click();
+  await expect(ficha.getByRole('listbox', { name: 'Tamaños' })).toBeVisible();
+  await page.keyboard.type('15');
+  await expect(ficha.getByRole('option').first()).toHaveText(/15\s*kg/i);
+  await page.keyboard.press('Enter');
+  await expect(tamano).toHaveValue(/15\s*kg/i);
+  await tamano.click();
+  await page.keyboard.press('Escape'); // cierra la lista, no la ficha
+  await expect(ficha.getByRole('listbox')).toHaveCount(0);
+  await expect(tamano).toBeVisible();
+  const costo = ficha.getByLabel('Costo renglón 1');
+  if (await costo.count()) {
+    await costo.fill('25405');
+    await ficha.getByLabel('Recargo renglón 1').fill('25');
+    await expect(ficha.getByLabel('Precio renglón 1')).toHaveValue('31750');
+    await expect(ficha.getByText(/daba \$\s*31\.756,25/)).toBeVisible();
+  } else await ficha.getByLabel('Precio renglón 1').fill('31750');
+  await ficha.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+});
