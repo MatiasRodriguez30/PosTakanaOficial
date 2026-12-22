@@ -1,76 +1,64 @@
-@import '@fontsource/ibm-plex-sans/400.css';
-@import '@fontsource/ibm-plex-sans/500.css';
-@import '@fontsource/ibm-plex-sans/600.css';
-@import '@fontsource/ibm-plex-sans/700.css';
-@import '@fontsource/ibm-plex-mono/400.css';
-@import '@fontsource/ibm-plex-mono/500.css';
-@import '@fontsource/ibm-plex-mono/600.css';
+@import '@fontsource/ibm-plex-sans/latin-400.css';
+@import '@fontsource/ibm-plex-sans/latin-500.css';
+@import '@fontsource/ibm-plex-sans/latin-600.css';
+@import '@fontsource/ibm-plex-sans/latin-700.css';
+@import '@fontsource/ibm-plex-mono/latin-400.css';
+@import '@fontsource/ibm-plex-mono/latin-500.css';
+@import '@fontsource/ibm-plex-sans-condensed/latin-600.css';
+@import '@fontsource/ibm-plex-sans-condensed/latin-700.css';
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
-  html {
-    font-family: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
-  }
+  html { font-family: 'IBM Plex Sans', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+  /* Monitores de 24" y 27": todo crece junto (la interfaz está en rem). */
+  @media (min-width: 1800px) { html { font-size: 17px; } }
+  @media (min-width: 2300px) { html { font-size: 19px; } }
 
-  body {
-    min-height: 100vh;
-  }
+  body { min-height: 100dvh; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-brand-600 dark:outline-etiqueta-400; outline-style: solid; }
+  /* Android hace zoom solo al enfocar campos con letra de menos de 16 px. */
+  @media (pointer: coarse) { input, select, textarea { font-size: 16px !important; } }
 
-  ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-  ::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  ::-webkit-scrollbar-thumb {
-    background: rgba(100, 116, 139, 0.35);
-    border-radius: 9999px;
-  }
-  ::-webkit-scrollbar-thumb:hover {
-    background: rgba(100, 116, 139, 0.55);
-  }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: rgb(128 135 123 / .45); border-radius: 99px; border: 2px solid transparent; background-clip: padding-box; }
 }
 
 @layer components {
-  .surface-card {
-    @apply bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg;
-  }
-
+  .surface-card { @apply bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg; }
   .input-base {
-    @apply w-full px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-400 dark:border-slate-600 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-brand-700 dark:focus:ring-brand-400 focus:border-brand-700 dark:focus:border-brand-400 transition-colors;
+    @apply w-full px-3 py-2 rounded-md bg-white dark:bg-slate-900 border border-slate-400 dark:border-slate-500 text-slate-900 dark:text-slate-50
+      placeholder:text-slate-500 dark:placeholder:text-slate-400 text-[15px] focus:outline-none focus:border-brand-700 focus:ring-2 focus:ring-brand-700/30
+      dark:focus:border-etiqueta-400 dark:focus:ring-etiqueta-400/30 disabled:opacity-60;
   }
+  .boton { @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-md text-[15px] font-semibold select-none transition-colors disabled:opacity-50 disabled:cursor-not-allowed; }
+  .btn-brand { @apply bg-brand-700 hover:bg-brand-800 active:bg-brand-900 text-white font-semibold rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed; }
+  .btn-secondary { @apply bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-400 dark:border-slate-500 font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed; }
+  .btn-danger { @apply bg-red-700 hover:bg-red-800 active:bg-red-900 text-white font-semibold rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed; }
+  /* La acción que cobra: una sola por pantalla. */
+  .btn-cobrar { @apply bg-etiqueta-400 hover:bg-etiqueta-300 active:bg-etiqueta-500 text-tinta font-bold rounded-md transition-colors disabled:bg-slate-200 disabled:text-slate-500 dark:disabled:bg-slate-700 dark:disabled:text-slate-400 disabled:cursor-not-allowed; }
+  .badge-base { @apply inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium; }
 
-  .btn-brand {
-    @apply bg-brand-700 hover:bg-brand-800 active:bg-brand-900 text-white font-semibold rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-brand-700 focus:ring-offset-2 dark:focus:ring-offset-slate-900 disabled:opacity-50 disabled:cursor-not-allowed;
+  /* Etiqueta de góndola: precio sobre amarillo, con el agujerito del riel. */
+  .etiqueta { @apply font-precio font-bold tabular-nums bg-etiqueta-400 text-tinta rounded-[3px] px-2 leading-tight inline-block; }
+
+  /* Ventana: en celular sale de abajo; en pantallas grandes, al centro o al costado. */
+  dialog.hoja { @apply p-0 m-0 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-hoja w-full max-w-none fixed inset-x-0 bottom-0 top-auto rounded-t-xl max-h-[92dvh] flex-col overflow-hidden; }
+  dialog.hoja[open] { display: flex; }
+  dialog.hoja::backdrop { background: rgb(14 17 15 / .55); }
+  @media (min-width: 768px) {
+    dialog.hoja { @apply inset-0 m-auto rounded-xl h-fit; width: min(var(--ancho, 34rem), calc(100vw - 3rem)); max-height: 90dvh; }
+    dialog.hoja.costado { @apply inset-y-0 left-auto right-0 m-0 rounded-none; height: 100dvh; max-height: 100dvh; }
   }
-
-  .btn-secondary {
-    @apply bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-400 dark:border-slate-600 font-medium rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-brand-700 focus:ring-offset-2 dark:focus:ring-offset-slate-900 disabled:opacity-50 disabled:cursor-not-allowed;
-  }
-
-  .btn-danger {
-    @apply bg-red-700 hover:bg-red-800 active:bg-red-900 text-white font-medium rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-red-700 focus:ring-offset-2 dark:focus:ring-offset-slate-900 disabled:opacity-50 disabled:cursor-not-allowed;
-  }
-
-  .badge-base {
-    @apply inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium;
+  @media (prefers-reduced-motion: no-preference) {
+    dialog.hoja[open] { animation: hoja .18s cubic-bezier(.2, .8, .3, 1); }
+    @keyframes hoja { from { transform: translateY(24px); opacity: 0; } }
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
-
-@media print {
-  @page {
-    margin: 4mm;
-  }
-}
+@media print { @page { margin: 4mm; } }
