@@ -75,7 +75,10 @@ export default function Clientes() {
   const [aBorrar, setABorrar] = useState(null);
   const [borrando, setBorrando] = useState(false);
 
+  const pedidoLista = useRef(0);
+  const pedidoFicha = useRef(0);
   const cargarLista = useCallback(async (q = '') => {
+    const este = ++pedidoLista.current;
     setCargando(true);
     setError('');
     setSinConexion(false);
@@ -84,12 +87,14 @@ export default function Clientes() {
       const params = new URLSearchParams({ limite: '100' });
       if (qLimpio) params.set('q', qLimpio);
       const data = await api.get(`/api/clientes?${params.toString()}`);
+      if (este !== pedidoLista.current) return;
       setLista(Array.isArray(data) ? data : []);
     } catch (e) {
+      if (este !== pedidoLista.current) return;
       setSinConexion(!!e.sinConexion);
       setError(e.sinConexion ? 'Sin conexión con el servidor.' : (e.message || 'No se pudieron cargar los clientes.'));
     } finally {
-      setCargando(false);
+      if (este === pedidoLista.current) setCargando(false);
     }
   }, []);
 
@@ -99,16 +104,19 @@ export default function Clientes() {
   }, [texto, cargarLista]);
 
   const cargarEstadisticas = useCallback(async (codCliente) => {
+    const este = ++pedidoFicha.current;
     setCargandoEst(true);
     setErrorEst('');
     try {
       const data = await api.get(`/api/clientes/${codCliente}/estadisticas`);
+      if (este !== pedidoFicha.current) return;
       setEst(data);
     } catch (e) {
+      if (este !== pedidoFicha.current) return;
       setErrorEst(e.sinConexion ? 'Sin conexión para ver la ficha.' : (e.message || 'No se pudo cargar la ficha.'));
       setEst(null);
     } finally {
-      setCargandoEst(false);
+      if (este === pedidoFicha.current) setCargandoEst(false);
     }
   }, []);
 
@@ -197,7 +205,7 @@ export default function Clientes() {
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <Encabezado titulo="Clientes" detalle={`${lista.length} ${lista.length === 1 ? 'cliente' : 'clientes'}`}>
+      <Encabezado titulo="Clientes" detalle={lista.length >= 100 ? 'Los primeros 100: buscá por DNI o nombre' : `${lista.length} ${lista.length === 1 ? 'cliente' : 'clientes'}`}>
         <Boton variante="primario" icono={Plus} onClick={() => abrirCrear('')}>Nuevo cliente</Boton>
       </Encabezado>
 

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BarChart3 } from 'lucide-react';
 import { api } from '../api';
 import { claveDiaArgentina, formatearCantidad, formatearPesos } from '../formato';
@@ -61,18 +61,22 @@ export default function Panel() {
   const [error, setError] = useState('');
   const [sinConexion, setSinConexion] = useState(false);
 
+  const pedido = useRef(0);
   const cargar = useCallback(async () => {
+    const este = ++pedido.current;
     setCargando(true);
     setError('');
     setSinConexion(false);
     try {
       const res = await api.get(`/api/panel?dias=${dias}`);
+      if (este !== pedido.current) return;
       setDatos(res);
     } catch (e) {
+      if (este !== pedido.current) return;
       setSinConexion(!!e.sinConexion);
       setError(e.sinConexion ? 'Sin conexión con el servidor.' : (e.message || 'No se pudo cargar el panel.'));
     } finally {
-      setCargando(false);
+      if (este === pedido.current) setCargando(false);
     }
   }, [dias]);
 

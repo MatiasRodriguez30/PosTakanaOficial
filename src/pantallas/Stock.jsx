@@ -45,6 +45,11 @@ const MOTIVOS_LABEL = {
   ingreso: 'Ingreso',
 };
 
+const GUARDADO = 'TAKANA_CONTEO';
+const conteoGuardado = () => {
+  try { return JSON.parse(localStorage.getItem(GUARDADO)) || null; } catch { return null; }
+};
+
 export default function Stock() {
   const [items, setItems] = useState([]);
   const [cargando, setCargando] = useState(true);
@@ -55,8 +60,8 @@ export default function Stock() {
   const [busqueda, setBusqueda] = useState('');
 
   // Modo conteo
-  const [enConteo, setEnConteo] = useState(false);
-  const [contados, setContados] = useState({}); // { [idPtp]: string }
+  const [enConteo, setEnConteo] = useState(() => !!conteoGuardado());
+  const [contados, setContados] = useState(() => conteoGuardado() || {}); // { [idPtp]: string }
   const [modalRevisar, setModalRevisar] = useState(false);
   const [notaConteo, setNotaConteo] = useState('');
   const [guardandoConteo, setGuardandoConteo] = useState(false);
@@ -85,6 +90,14 @@ export default function Stock() {
   const [cargandoMovs, setCargandoMovs] = useState(false);
 
   const mandando = useRef(false);
+
+  // Contar lleva un rato: que no se pierda por atender una venta en el medio.
+  useEffect(() => {
+    try {
+      if (enConteo && Object.keys(contados).length) localStorage.setItem(GUARDADO, JSON.stringify(contados));
+      else localStorage.removeItem(GUARDADO);
+    } catch { /* sin espacio: el conteo sigue en pantalla */ }
+  }, [enConteo, contados]);
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -181,6 +194,15 @@ export default function Stock() {
     }
     return res;
   }, [items, contados]);
+
+  const revisarConteo = () => {
+    const malo = items.find((it) => {
+      const raw = String(contados[it.idProductoTipoPresentacion] ?? '').trim();
+      return raw && !(Number(raw.replace(',', '.')) >= 0);
+    });
+    if (malo) avisar.error(`Revisá la cantidad de ${malo.producto} (${malo.presentacion}): no es un número.`);
+    else setModalRevisar(true);
+  };
 
   const guardarConteo = async (e) => {
     e.preventDefault();
@@ -338,17 +360,19 @@ export default function Stock() {
     }
   };
 
+  const pedidoMovs = useRef(0);
   const abrirMovimientos = async (item) => {
+    const este = ++pedidoMovs.current;
     setItemMovs(item);
     setMovs([]);
     setCargandoMovs(true);
     try {
       const data = await api.get(`/api/stock/${item.idProductoTipoPresentacion}/movimientos?limite=100`);
-      setMovs(Array.isArray(data) ? data : []);
+      if (este === pedidoMovs.current) setMovs(Array.isArray(data) ? data : []);
     } catch (e) {
       avisar.error(e.message || 'No se pudieron cargar los movimientos');
     } finally {
-      setCargandoMovs(false);
+      if (este === pedidoMovs.current) setCargandoMovs(false);
     }
   };
 
@@ -369,7 +393,7 @@ export default function Stock() {
               variante="primario"
               icono={ClipboardCheck}
               disabled={diferencias.length === 0}
-              onClick={() => setModalRevisar(true)}
+              onClick={revisarConteo}
             >
               Revisar ({diferencias.length})
             </Boton>

@@ -54,6 +54,8 @@ function horaVenta(iso) {
   return f ? FORMATO_HORA.format(f) : '—';
 }
 
+const TOPE = 5000;
+
 export default function Ventas() {
   const { user } = useContext(AuthContext);
   const { activo } = useModulos();
@@ -93,22 +95,26 @@ export default function Ventas() {
     return { desdeYmd: desdeFecha, hastaYmd: hastaFecha };
   }, [periodo, desdeFecha, hastaFecha]);
 
+  const pedido = useRef(0);
   const cargar = useCallback(async () => {
+    const este = ++pedido.current;
     setCargando(true);
     setError('');
     setSinConexion(false);
     try {
       const { desde, hasta } = rangoUTCDesdeFechasAR(rangoActual.desdeYmd, rangoActual.hastaYmd);
-      const params = new URLSearchParams({ limite: '500' });
+      const params = new URLSearchParams({ limite: String(TOPE) });
       if (desde) params.set('desde', desde);
       if (hasta) params.set('hasta', hasta);
       const lista = await api.get(`/api/registros?${params.toString()}`);
+      if (este !== pedido.current) return;
       setRegistros(Array.isArray(lista) ? lista : []);
     } catch (e) {
+      if (este !== pedido.current) return;
       setSinConexion(!!e.sinConexion);
       setError(e.sinConexion ? 'Sin conexión con el servidor. Revisá la red y reintentá.' : (e.message || 'No se pudieron cargar las ventas.'));
     } finally {
-      setCargando(false);
+      if (este === pedido.current) setCargando(false);
     }
   }, [rangoActual.desdeYmd, rangoActual.hastaYmd]);
 
@@ -291,6 +297,12 @@ export default function Ventas() {
           ))}
         </div>
       </Encabezado>
+
+      {registros.length >= TOPE && (
+        <p role="status" className="shrink-0 px-4 md:px-6 py-2 text-sm font-medium bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-100">
+          Son demasiadas ventas: se suman sólo las últimas {TOPE.toLocaleString('es-AR')}. Elegí menos días para ver el total exacto.
+        </p>
+      )}
 
       {/* Barra de filtros */}
       <div className="shrink-0 px-4 md:px-6 py-2.5 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 flex flex-wrap items-end gap-2">

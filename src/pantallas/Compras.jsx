@@ -3,6 +3,7 @@ import {
   AlertTriangle, Ban, ChevronDown, ChevronUp, Edit3, Plus, ScanLine, Search, Trash2, Truck, X,
 } from 'lucide-react';
 import { api } from '../api';
+import { aNumero } from '../components/CantidadTicket';
 import { buscar, buscarPorCodigo } from '../buscarLocal';
 import { useCatalogo } from '../catalogo';
 import { escanear, useLector } from '../escaner';
@@ -16,6 +17,12 @@ import {
 const aNumeroPositivo = (t) => {
   const n = Number(String(t ?? '').replace(',', '.'));
   return Number.isFinite(n) && n >= 0 ? n : 0;
+};
+
+// Plata: "15.000" son quince mil. En las cantidades el punto es decimal (kilos).
+export const leerCosto = (t) => {
+  const limpio = String(t ?? '').replace(/[$\s]/g, '');
+  return limpio ? aNumero(limpio) : NaN;
 };
 
 export default function Compras() {
@@ -177,7 +184,7 @@ export default function Compras() {
 
   const totalCompra = useMemo(() => (
     Math.round(
-      renglones.reduce((acc, r) => acc + aNumeroPositivo(r.cantidad) * aNumeroPositivo(r.costoUnitario), 0) * 100
+      renglones.reduce((acc, r) => acc + aNumeroPositivo(r.cantidad) * (leerCosto(r.costoUnitario) || 0), 0) * 100
     ) / 100
   ), [renglones]);
 
@@ -190,9 +197,9 @@ export default function Compras() {
     const detalles = [];
     for (const r of renglones) {
       const cant = aNumeroPositivo(r.cantidad);
-      const costo = aNumeroPositivo(r.costoUnitario);
+      const costo = leerCosto(r.costoUnitario);
       if (!(cant > 0)) { avisar.error(`Revisá la cantidad de ${r.producto}.`); return; }
-      if (r.costoUnitario === '' || !Number.isFinite(Number(String(r.costoUnitario).replace(',', '.')))) {
+      if (!Number.isFinite(costo) || costo < 0) {
         avisar.error(`Cargá el costo unitario de ${r.producto}.`);
         return;
       }
@@ -218,7 +225,9 @@ export default function Compras() {
       setBusqueda('');
       avisar(`Compra #${creada.codCompra} registrada (${formatearPesos(creada.total)})`);
     } catch (err) {
-      avisar.error(err.message || 'No se pudo guardar la compra');
+      avisar.error(err.sinConexion
+        ? 'Se cortó la conexión. Mirá en Historial si la compra quedó guardada antes de repetirla.'
+        : (err.message || 'No se pudo guardar la compra'));
     } finally {
       mandando.current = false;
       setGuardandoCompra(false);
@@ -550,7 +559,7 @@ export default function Compras() {
                     <div className="divide-y divide-slate-200 dark:divide-slate-700">
                       {renglones.map((r, idx) => {
                         const cant = aNumeroPositivo(r.cantidad);
-                        const costoNum = aNumeroPositivo(r.costoUnitario);
+                        const costoNum = leerCosto(r.costoUnitario) || 0;
                         const subio = r.costoAnterior != null && r.costoUnitario !== '' && costoNum > r.costoAnterior;
                         const pctSuba = subio && r.costoAnterior > 0
                           ? Math.round(((costoNum - r.costoAnterior) / r.costoAnterior) * 100)

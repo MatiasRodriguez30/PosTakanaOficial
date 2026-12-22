@@ -3,6 +3,7 @@ import {
   ArrowDownCircle, ArrowUpCircle, CheckCircle2, Lock, Unlock, Wallet,
 } from 'lucide-react';
 import { api } from '../api';
+import { aNumero } from '../components/CantidadTicket';
 import { AuthContext } from '../context/AuthContext';
 import { formatearFechaHora, formatearPesos } from '../formato';
 import {
@@ -11,10 +12,12 @@ import {
 
 export const DENOMINACIONES = [20000, 10000, 2000, 1000, 500, 200, 100];
 
-const parsearNumero = (texto) => {
-  const limpio = String(texto ?? '').replace(',', '.').replace(/[^\d.]/g, '');
-  const n = Number(limpio);
-  return Number.isFinite(n) && n >= 0 ? n : 0;
+// "15.000" son quince mil. Vacío = 0; lo que no se entiende = NaN, para avisar en vez de guardar 0.
+export const leerPlata = (texto) => {
+  const limpio = String(texto ?? '').replace(/[$\s]/g, '');
+  if (!limpio) return 0;
+  const n = aNumero(limpio);
+  return Number.isFinite(n) && n >= 0 ? n : NaN;
 };
 
 export default function Caja() {
@@ -88,11 +91,13 @@ export default function Caja() {
   const abrirCaja = async (e) => {
     e.preventDefault();
     if (mandando.current) return;
+    const inicial = leerPlata(montoInicial);
+    if (Number.isNaN(inicial)) { avisar.error('Revisá el efectivo inicial: no es un número.'); return; }
     mandando.current = true;
     setAbriendo(true);
     setError('');
     try {
-      const data = await api.post('/api/caja/abrir', { montoInicial: parsearNumero(montoInicial) });
+      const data = await api.post('/api/caja/abrir', { montoInicial: inicial });
       setCaja(data);
       avisar('Caja abierta');
     } catch (err) {
@@ -113,7 +118,7 @@ export default function Caja() {
   const guardarMovimiento = async (e) => {
     e.preventDefault();
     if (!modalMov || mandando.current) return;
-    const monto = parsearNumero(movMonto);
+    const monto = leerPlata(movMonto);
     if (!(monto > 0)) {
       setErrorMov('Ingresá un monto mayor a cero.');
       return;
@@ -148,6 +153,8 @@ export default function Caja() {
     setNotaCierre('');
     setErrorCierre('');
     setModalCierre(true);
+    // Otro equipo pudo vender desde que se abrió esta pantalla.
+    api.get('/api/caja/actual').then((c) => { if (c) setCaja(c); }).catch(() => {});
   };
 
   const totalContado = useMemo(() => {
@@ -155,7 +162,7 @@ export default function Caja() {
       const cant = Math.max(0, Math.floor(Number(billetes[denom]) || 0));
       return acc + cant * denom;
     }, 0);
-    return Math.round((enBilletes + parsearNumero(monedas)) * 100) / 100;
+    return Math.round((enBilletes + leerPlata(monedas)) * 100) / 100;
   }, [billetes, monedas]);
 
   const diferenciaCierre = useMemo(() => {
@@ -166,11 +173,12 @@ export default function Caja() {
   const confirmarCierre = async (e) => {
     e.preventDefault();
     if (!caja || mandando.current) return;
+    if (Number.isNaN(totalContado)) { setErrorCierre('Revisá “Monedas / otros”: no es un número.'); return; }
     mandando.current = true;
     setCerrando(true);
     setErrorCierre('');
     try {
-      await api.post('/api/caja/cerrar', {
+      const cerrada = await api.post('/api/caja/cerrar', {
         codCaja: caja.codCaja,
         efectivoContado: totalContado,
         nota: notaCierre.trim() || null,
@@ -178,7 +186,8 @@ export default function Caja() {
       setModalCierre(false);
       setCaja(null);
       setMontoInicial('0');
-      avisar('Caja cerrada');
+      const dif = Number(cerrada?.diferencia || 0);
+      avisar(dif === 0 ? 'Caja cerrada: cuadró justo' : `Caja cerrada: ${dif > 0 ? 'sobraron' : 'faltaron'} ${formatearPesos(Math.abs(dif))}`);
     } catch (err) {
       setErrorCierre(err.message || 'No se pudo cerrar la caja');
     } finally {
@@ -430,13 +439,13 @@ export default function Caja() {
               <div className="flex justify-between">
                 <span className="text-slate-600 dark:text-slate-400">Contado / Esperado</span>
                 <span>
-                  <strong className="text-base">{formatearPesos(totalContado)}</strong>
+                  <strong className="text-base">{formatearPesos(totalContado || 0)}</strong>
                   <span className="text-slate-500 dark:text-slate-400"> / {formatearPesos(caja?.efectivoEsperado || 0)}</span>
                 </span>
               </div>
               <div className="flex items-center justify-between pt-1 border-t border-slate-300 dark:border-slate-700 font-bold">
                 <span>Resultado</span>
-                {diferenciaCierre === 0 ? (
+                {Number.isNaN(diferenciaCierre) ? <span>Revisá los montos</span> : diferenciaCierre === 0 ? (
                   <span className="inline-flex items-center gap-1.5 text-brand-700 dark:text-brand-300">
                     <CheckCircle2 size={17} aria-hidden="true" /> Caja cuadrada
                   </span>
@@ -503,7 +512,7 @@ export default function Caja() {
                 className="input-base h-9 !w-24 text-right tabular-nums"
               />
               <span className="text-sm tabular-nums text-right w-28 text-slate-700 dark:text-slate-300">
-                {formatearPesos(parsearNumero(monedas))}
+                {formatearPesos(leerPlata(monedas) || 0)}
               </span>
             </div>
           </div>
