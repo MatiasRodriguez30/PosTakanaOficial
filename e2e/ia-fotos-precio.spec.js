@@ -50,6 +50,42 @@ test('¿Dónde está?: busca, escanea y muestra la bolsa marcada en su foto', as
   }
 });
 
+test('Precios: «Ver dónde está» abre la foto con las bolsas marcadas, y sin foto dice qué hacer', async ({ page }) => {
+  for (const m of ['stock', 'lugares']) await apiAdmin(`/api/modulos/${m}`, { method: 'PUT', body: JSON.stringify({ activo: true }) });
+  try {
+    const dogui = (await apiAdmin('/api/productos')).find((p) => p.nombre === 'Dogui Adulto');
+    const vista = (o) => ({ id: 1, codLugar: 1, lugar: 'Negocio', estante: 'Pared del fondo', fecha: '2026-12-20T10:00:00', foto: '/uploads/revisiones/x.webp', nroFoto: 1, deFotos: 1, caja: [0, 0, 300, 300], texto: 'Dogui', kg: 15, idProducto: dogui.id, producto: dogui.nombre, confianza: 0.9, ...o });
+    let vistas = [vista(), vista({ id: 2, caja: [310, 0, 600, 300] }), vista({ id: 3, idProducto: null, producto: null, texto: 'Otra marca' })];
+    await page.route('**/api/lugares/vistas', (r) => r.fulfill({ json: vistas }));
+    await page.route('**/api/lugares', (r) => r.fulfill({ json: [{ codLugar: 1, nombre: 'Negocio', vende: true }, { codLugar: 2, nombre: 'Casa', vende: false }] }));
+    await page.route('**/api/lugares/existencias', (r) => r.fulfill({ json: [{ idProductoTipoPresentacion: 1, idProducto: dogui.id, producto: dogui.nombre, presentacion: '15kg', total: 5, lugares: [{ codLugar: 1, nombre: 'Negocio', cantidad: 2 }, { codLugar: 2, nombre: 'Casa', cantidad: 3 }] }] }));
+    await iniciarSesionUI(page);
+    await irAPantalla(page, 'precios');
+    await page.getByLabel(/Buscar precio/).fill('dogui adulto');
+    await page.getByLabel(/Buscar precio/).press('Enter');
+    await page.getByRole('button', { name: 'Ver dónde está' }).click();
+    const hoja = page.getByRole('dialog', { name: /Dónde está Dogui Adulto/ });
+    await expect(hoja.getByText('15kg: Negocio 2 · Casa 3')).toBeVisible();
+    await expect(hoja.getByRole('button', { name: /se ven 2.*Pared del fondo, foto 1: arriba, a la izquierda/ })).toHaveAttribute('aria-expanded', 'true');
+    await expect(hoja.getByText('Otra marca')).toHaveCount(0);
+    await auditar(page, 'Precios: dónde está');
+    await hoja.getByRole('button', { name: 'Casa', exact: true }).click(); // un solo lugar: ni cantidades ni fotos del otro
+    await expect(hoja.getByText('15kg: Casa 3')).toBeVisible();
+    await expect(hoja.getByText('No aparece en las últimas fotos de Casa')).toBeVisible();
+    await hoja.getByRole('button', { name: 'Negocio', exact: true }).click();
+    await expect(hoja.getByText('15kg: Negocio 2')).toBeVisible();
+    await expect(hoja.getByText(/se ven 2/)).toBeVisible();
+    await page.keyboard.press('Escape');
+    vistas = [];
+    await page.getByRole('button', { name: 'Ver dónde está' }).click();
+    await expect(hoja.getByText('No aparece en las últimas fotos')).toBeVisible();
+    await hoja.getByRole('button', { name: 'Sacar fotos en Stock' }).click();
+    await expect(page).toHaveURL(/#\/stock/);
+  } finally {
+    for (const m of ['lugares', 'stock']) await apiAdmin(`/api/modulos/${m}`, { method: 'PUT', body: JSON.stringify({ activo: false }) });
+  }
+});
+
 test('un tamaño sin precio no se ve en Vender ni en Precios y al escanearlo avisa', async ({ page }) => {
   const tipos = await apiAdmin('/api/presentaciones');
   const tipo = (n) => tipos.find((t) => t.nombreTipoPresentacion === n)?.codTipoPresentacion;
@@ -80,6 +116,12 @@ test('un tamaño sin precio no se ve en Vender ni en Precios y al escanearlo avi
     await escanearPorLector(page, '7799000000022');
     await expect(page.getByRole('heading', { name: 'Zeta Adulto Perro' })).toBeVisible();
     await expect(page.getByText('15 kg', { exact: true })).toHaveCount(0);
+    // El que no tiene ningún precio se encuentra igual, sin nada para vender. Con los lugares apagados no hay botón.
+    await page.getByLabel(/Buscar precio/).fill('zeta cachorro');
+    await expect(page.getByRole('heading', { name: 'Zeta Cachorro Perro' })).toBeVisible();
+    await expect(page.getByText('Sin precio cargado')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Agregar al ticket' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Ver dónde está' })).toHaveCount(0);
   } finally {
     for (const p of [a, b]) await apiAdmin(`/api/productos/${p.id}`, { method: 'DELETE' });
   }
