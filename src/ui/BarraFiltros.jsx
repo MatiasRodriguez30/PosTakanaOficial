@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { SlidersHorizontal, X } from 'lucide-react';
 import { normalizarTexto } from '../buscarLocal';
 import { cuantosFiltros, opcionesCategorias, ORDENES, SIN_FILTROS, TAMANOS } from '../filtros';
+import FilaDeslizable from './FilaDeslizable';
 import { Boton, Hoja } from './index';
 
 const chip = (activo) => `shrink-0 min-h-[40px] px-3.5 rounded-full font-medium text-sm whitespace-nowrap inline-flex items-center gap-1.5 ${activo
@@ -36,8 +37,6 @@ export default function BarraFiltros({ productos, categorias, valor, onCambiar, 
   const [abierta, setAbierta] = useState(false);
   const [texto, setTexto] = useState('');
   const opciones = useMemo(() => opcionesCategorias(productos, categorias, valor), [productos, categorias, valor]);
-  const fila = useRef(null);
-  useEffect(() => { if (fila.current) fila.current.scrollLeft = 0; }, [valor.categorias]); // lo elegido pasa adelante
   const cambiar = (parte) => onCambiar({ ...valor, ...parte });
   const alternar = (cod) => cambiar({ categorias: valor.categorias.includes(cod) ? valor.categorias.filter((c) => c !== cod) : [...valor.categorias, cod] });
   const cuantos = cuantosFiltros(valor);
@@ -52,7 +51,7 @@ export default function BarraFiltros({ productos, categorias, valor, onCambiar, 
         <SlidersHorizontal size={17} aria-hidden="true" />Filtros
         {cuantos > 0 && <span className="min-w-[1.35rem] px-1 rounded-full bg-brand-700 text-white dark:bg-brand-300 dark:text-tinta text-xs leading-[1.35rem] text-center tabular-nums">{cuantos}</span>}
       </button>
-      <div ref={fila} role="group" aria-label="Categorías" className="flex-1 min-w-0 flex gap-1 overflow-x-auto [scrollbar-width:none]">
+      <FilaDeslizable etiqueta="Categorías" volverAlInicio={valor.categorias}>{/* lo elegido pasa adelante */}
         {cuantos > 0 && <button type="button" onClick={() => onCambiar(SIN_FILTROS)} className={chip(false)}><X size={15} aria-hidden="true" />Limpiar</button>}
         {opciones.slice(0, 14).map((o) => (
           <button key={o.cod} type="button" aria-pressed={o.elegida} onClick={() => alternar(o.cod)} className={chip(o.elegida)}>
@@ -60,7 +59,7 @@ export default function BarraFiltros({ productos, categorias, valor, onCambiar, 
           </button>
         ))}
         {opciones.length > 14 && <button type="button" onClick={() => setAbierta(true)} className={`${chip(false)} underline underline-offset-4`}>Ver las {opciones.length}</button>}
-      </div>
+      </FilaDeslizable>
       {conTamanos && <div className="hidden 2xl:block"><Tamanos valor={valor.tamanos} onCambiar={(tamanos) => cambiar({ tamanos })} /></div>}
       <Orden valor={valor.orden} onCambiar={(orden) => cambiar({ orden })} ordenes={ordenes} className="hidden xl:block !w-[12.5rem] shrink-0" />
 

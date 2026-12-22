@@ -110,3 +110,22 @@ test('cargar un producto: escribir el tamaño, costo y recargo calculan el preci
   await ficha.getByRole('button', { name: 'Guardar', exact: true }).click();
   await expect(page.locator('dialog[open]')).toHaveCount(0);
 });
+
+test('categorías: si no entran, las flechas llevan hasta la última y vuelven', async ({ page }) => {
+  await iniciarSesionUI(page);
+  await page.setViewportSize({ width: 360, height: 780 });
+  await irAPantalla(page, 'precios');
+  const fila = page.getByRole('group', { name: 'Categorías' }).first();
+  const mas = page.getByRole('button', { name: 'Más categorías' });
+  await expect(fila.getByRole('button').first()).toBeVisible();
+  // Se achica la fila para que nunca entren todas, sin depender de cuántas haya cargadas.
+  await fila.evaluate((f) => { f.parentElement.style.maxWidth = '150px'; });
+  await expect(mas).toBeVisible();
+  for (let i = 0; i < 12 && await mas.count(); i += 1) { await mas.click({ timeout: 2000 }).catch(() => {}); await page.waitForTimeout(500); }
+  await expect(mas).toHaveCount(0);
+  await expect(fila.getByRole('button').last()).toBeInViewport();
+  await fila.hover();
+  await page.mouse.wheel(0, -3000);
+  await expect(page.getByRole('button', { name: 'Categorías anteriores' })).toHaveCount(0);
+  await expect(mas).toBeVisible();
+});
