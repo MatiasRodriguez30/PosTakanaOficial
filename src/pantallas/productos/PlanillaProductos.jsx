@@ -4,7 +4,7 @@ import { getApiUrl } from '../../api';
 import { formatearCantidad, formatearPesos } from '../../formato';
 import { Precio } from '../../ui';
 import {
-  calcularMargen,
+  calcularRecargo,
   construirFilasPlanilla,
   errorDeNumero,
   nombreCategoriaDe,
@@ -387,7 +387,7 @@ export default function PlanillaProductos({
               {verCostos && (
                 <>
                   <th className="hidden lg:table-cell px-3 py-2.5 text-right font-semibold w-32">Costo</th>
-                  <th className="hidden lg:table-cell px-3 py-2.5 text-right font-semibold w-28">Margen</th>
+                  <th className="hidden lg:table-cell px-3 py-2.5 text-right font-semibold w-28">Recargo</th>
                 </>
               )}
               {verStock && (
@@ -401,7 +401,7 @@ export default function PlanillaProductos({
               const { producto, presentacion, esPrimeraDelProducto } = fila;
               const costo = presentacion ? costosMap?.get(presentacion.id) ?? null : null;
               const stockInfo = presentacion ? stockMap?.get(presentacion.id) ?? null : null;
-              const margen = presentacion ? calcularMargen(presentacion.precio, costo) : null;
+              const recargo = presentacion ? calcularRecargo(presentacion.precio, costo) : null;
               const cats = (producto.categorias_asociadas || [])
                 .map((c) => nombreCategoriaDe(c, categorias))
                 .filter(Boolean);
@@ -538,18 +538,18 @@ export default function PlanillaProductos({
                         )}
                       </td>
                       <td className="hidden lg:table-cell px-3 py-1.5 align-middle text-right tabular-nums whitespace-nowrap">
-                        {margen ? (
+                        {recargo ? (
                           <span
                             className={`text-xs font-semibold ${
-                              margen.porcentaje < 0
+                              recargo.porcentaje < 0
                                 ? 'text-red-700 dark:text-red-300'
-                                : margen.porcentaje < 15
+                                : recargo.porcentaje < 15
                                   ? 'text-slate-700 dark:text-slate-300'
                                   : 'text-brand-700 dark:text-brand-300'
                             }`}
-                            title={`Ganancia: ${formatearPesos(margen.pesos)}`}
                           >
-                            {margen.porcentaje}%
+                            {recargo.porcentaje}%
+                            <span className="block text-[11px] font-normal text-slate-600 dark:text-slate-400">{formatearPesos(recargo.pesos)}</span>
                           </span>
                         ) : (
                           <span className="text-xs text-slate-400">—</span>

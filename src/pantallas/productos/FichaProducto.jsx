@@ -3,11 +3,22 @@ import { AlertTriangle, Camera, Copy, Plus, ScanLine, Trash2, Upload, X } from '
 import { api, getApiUrl } from '../../api';
 import { buscar } from '../../buscarLocal';
 import { escanear } from '../../escaner';
-import { reproducirBeepEscaneo } from '../../formato';
+import { formatearPesos, reproducirBeepEscaneo } from '../../formato';
 import { avisar, Boton, BotonIcono, Campo, Hoja } from '../../ui';
-import { errorDeNumero, ordenarPresentaciones, parsearNumeroEntrada } from './helpers';
+import { calcularRecargo, errorDeNumero, ordenarPresentaciones, parsearNumeroEntrada } from './helpers';
 
 const ORDEN = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+
+// Se actualiza mientras se escribe: es el momento en que se decide el precio.
+function Recargo({ precio, costo }) {
+  const r = calcularRecargo(parsearNumeroEntrada(precio), parsearNumeroEntrada(costo));
+  if (!r) return null;
+  return (
+    <p className={`mt-1 text-xs text-right tabular-nums ${r.pesos < 0 ? 'font-semibold text-red-700 dark:text-red-300' : 'text-slate-600 dark:text-slate-400'}`}>
+      {r.pesos < 0 ? `Perdés ${formatearPesos(-r.pesos)}` : `Recargo ${r.porcentaje}% · ganás ${formatearPesos(r.pesos)}`}
+    </p>
+  );
+}
 
 const crearRenglonVacio = (presentaciones = [], skuInicial = '') => ({
   _uid: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
@@ -795,6 +806,7 @@ export default function FichaProducto({
                             {errores[`pres-${idx}-costo`]}
                           </p>
                         )}
+                        <Recargo precio={p.precio} costo={p.costo} />
                       </div>
                     )}
 

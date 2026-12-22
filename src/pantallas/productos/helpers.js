@@ -29,7 +29,8 @@ export const nombreCategoriaDe = (catAsociada, categorias = []) => {
   return encontrada?.nombreCategoria || '';
 };
 
-export const calcularMargen = (precio, costo) => {
+// Recargo sobre el costo (no margen sobre el precio): así lo pidió el dueño.
+export const calcularRecargo = (precio, costo) => {
   const p = Number(precio);
   const c = Number(costo);
   if (!Number.isFinite(p) || !Number.isFinite(c) || c <= 0 || p <= 0) return null;

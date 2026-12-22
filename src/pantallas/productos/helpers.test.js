@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  calcularMargen,
+  calcularRecargo,
   construirFilasPlanilla,
   contarFiltros,
   filtrarProductos,
@@ -62,10 +62,10 @@ describe('pantallas/productos/helpers', () => {
     expect(filtrarProductos(productosDemo, { codCategoria: 1 }).map((p) => p.id)).toEqual([1]);
   });
 
-  it('calcula margen en pesos y porcentaje y resuelve nombres de categorías', () => {
-    expect(calcularMargen(2500, 2000)).toEqual({ pesos: 500, porcentaje: 25 });
-    expect(calcularMargen(2000, 0)).toBeNull();
-    expect(calcularMargen(0, 1000)).toBeNull();
+  it('calcula el recargo sobre el costo en pesos y porcentaje y resuelve nombres de categorías', () => {
+    expect(calcularRecargo(2500, 2000)).toEqual({ pesos: 500, porcentaje: 25 });
+    expect(calcularRecargo(2000, 0)).toBeNull();
+    expect(calcularRecargo(0, 1000)).toBeNull();
     expect(nombreCategoriaDe({ codCategoria: 1 }, [{ codCategoria: 1, nombreCategoria: 'Perro' }])).toBe('Perro');
   });
 });
