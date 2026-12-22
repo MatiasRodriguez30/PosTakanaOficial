@@ -1,4 +1,4 @@
-import { describe, it, test, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('./api', () => ({
   api: {
@@ -237,22 +237,19 @@ describe('sinConexion.js', () => {
       expect(pendientes[0].error).toBe('Producto inexistente');
     });
 
-    // Bug documentado: encolarVenta no evita duplicar el mismo idCliente en localStorage
-    // y el for toma una foto inicial, así que la misma venta se enviaría dos veces.
-    test.fails('encolarVenta ignora un idCliente ya encolado para no duplicar envíos (bug documentado)', async () => {
+    it('encolarVenta ignora un idCliente ya encolado para no duplicar envíos', async () => {
       api.post.mockResolvedValue({ ok: true });
       const venta = crearVenta({ idCliente: 'dup-1', usuario: 'ana' });
 
       encolarVenta(venta);
       encolarVenta(venta);
+      expect(leerVentasPendientes()).toHaveLength(1);
 
       await sincronizarVentas('ana');
       expect(api.post).toHaveBeenCalledTimes(1);
     });
 
-    // Bug documentado: si se descarta una venta mientras otra está enviándose,
-    // sincronizarVentas igualmente la envía porque iteró sobre la lista leída al inicio.
-    test.fails('no envía una venta que fue descartada mientras se sincronizaba la anterior (bug documentado)', async () => {
+    it('no envía una venta que fue descartada mientras se sincronizaba la anterior', async () => {
       let resolverPrimera;
       api.post.mockImplementationOnce(
         () =>
@@ -271,6 +268,58 @@ describe('sinConexion.js', () => {
       await promesa;
 
       expect(api.post).toHaveBeenCalledTimes(1);
+    });
+
+    it('saltea ventas ya marcadas con error por defecto y las reintenta si se pide explícitamente', async () => {
+      const err400 = new Error('Producto borrado');
+      err400.status = 400;
+      api.post.mockRejectedValueOnce(err400);
+
+      encolarVenta(crearVenta({ idCliente: 'v-err', usuario: 'ana' }));
+      await sincronizarVentas('ana');
+      expect(api.post).toHaveBeenCalledTimes(1);
+
+      // Reintento automático: no vuelve a mandar la que ya falló con error de negocio
+      await sincronizarVentas('ana');
+      expect(api.post).toHaveBeenCalledTimes(1);
+
+      // Reintento manual explícito
+      api.post.mockResolvedValueOnce({ ok: true });
+      await sincronizarVentas('ana', { reintentarConError: true });
+      expect(api.post).toHaveBeenCalledTimes(2);
+      expect(leerVentasPendientes()).toEqual([]);
+    });
+
+    it('envía codCliente y descuento cuando vienen cargados en la venta en cola', async () => {
+      api.post.mockResolvedValueOnce({ ok: true });
+      encolarVenta(
+        crearVenta({
+          idCliente: 'v-cli',
+          usuario: 'ana',
+          codCliente: 42,
+          descuento: 150.5,
+        })
+      );
+
+      await sincronizarVentas('ana');
+      expect(api.post).toHaveBeenCalledWith('/api/registros', {
+        idCliente: 'v-cli',
+        fechaRegistro: '2026-05-10T15:00:00.000Z',
+        codMedioPago: 1,
+        detalles: [{ idProductoTipoPresentacion: 10, cantidadRegistroPedido: 1, precioUnitario: 1500 }],
+        codCliente: 42,
+        descuento: 150.5,
+      });
+    });
+
+    it('no lanza excepción si localStorage falla al guardar ventas pendientes', () => {
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('QuotaExceededError');
+      });
+
+      expect(() => encolarVenta(crearVenta())).not.toThrow();
+      expect(errorSpy).toHaveBeenCalled();
     });
   });
 });

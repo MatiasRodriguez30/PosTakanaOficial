@@ -1,7 +1,9 @@
 import React, { useContext } from 'react';
-import { describe, it, test, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { CartContext, CartProvider } from './CartContext';
+import { api } from '../api';
+import { refrescarCatalogo, resetearCatalogo } from '../catalogo';
 
 const wrapper = ({ children }) => <CartProvider>{children}</CartProvider>;
 
@@ -106,9 +108,7 @@ describe('CartContext', () => {
     expect(result.current.total).toBe(1500);
   });
 
-  // Bug documentado: `if (newQuantity <= 0) return;` no frena NaN (NaN <= 0 es false)
-  // y corrompe la cantidad y el total entero del carrito a NaN.
-  test.fails('ignora NaN en updateQuantity sin corromper el total del carrito (bug documentado)', () => {
+  it('ignora NaN e Infinity en updateQuantity sin corromper el total del carrito', () => {
     const { result } = renderHook(useCart, { wrapper });
 
     act(() => {
@@ -117,10 +117,184 @@ describe('CartContext', () => {
 
     act(() => {
       result.current.updateQuantity('10-102', NaN);
+      result.current.updateQuantity('10-102', Infinity);
     });
 
     expect(Number.isFinite(result.current.cartItems[0].cantidad)).toBe(true);
+    expect(result.current.cartItems[0].cantidad).toBe(1);
     expect(result.current.total).toBe(1500);
+  });
+
+  it('redondea cada renglón a centavos antes de sumar, igual que el servidor', () => {
+    const { result } = renderHook(useCart, { wrapper });
+
+    act(() => {
+      result.current.addToCart({ id: 1, nombre: 'A', selectedPtp: { id: 1, precio: 100 } });
+      result.current.addToCart({ id: 2, nombre: 'B', selectedPtp: { id: 2, precio: 100 } });
+      result.current.addToCart({ id: 3, nombre: 'C', selectedPtp: { id: 3, precio: 100 } });
+    });
+
+    act(() => {
+      result.current.updateQuantity('1-1', 1 / 3);
+      result.current.updateQuantity('2-2', 1 / 3);
+      result.current.updateQuantity('3-3', 1 / 3);
+    });
+
+    // Cada renglón = 33,33 -> 33,33 * 3 = 99,99 (no 100,00)
+    expect(result.current.subtotal).toBe(99.99);
+    expect(result.current.total).toBe(99.99);
+  });
+
+  it('soporta cliente y descuentos por porcentaje o por monto fijo sin bajar de 0', () => {
+    const { result } = renderHook(useCart, { wrapper });
+
+    act(() => {
+      result.current.addToCart(prodSuelto); // 1500
+      result.current.setCliente({ codCliente: 7, nombre: 'María' });
+      result.current.setDescuento({ tipo: 'porcentaje', valor: 10 });
+    });
+
+    expect(result.current.cliente).toEqual({ codCliente: 7, nombre: 'María' });
+    expect(result.current.subtotal).toBe(1500);
+    expect(result.current.descuentoPesos).toBe(150);
+    expect(result.current.total).toBe(1350);
+
+    // Descuento por monto mayor al subtotal se acota al subtotal
+    act(() => {
+      result.current.setDescuento({ tipo: 'monto', valor: 5000 });
+    });
+    expect(result.current.descuentoPesos).toBe(1500);
+    expect(result.current.total).toBe(0);
+
+    // Descuento porcentaje > 100% se acota al 100%
+    act(() => {
+      result.current.setDescuento({ tipo: 'porcentaje', valor: 150 });
+    });
+    expect(result.current.descuentoPesos).toBe(1500);
+    expect(result.current.total).toBe(0);
+  });
+
+  it('estaciona y retoma ventas en espera sin perder una venta activa a medias', () => {
+    const { result } = renderHook(useCart, { wrapper });
+
+    act(() => {
+      result.current.addToCart(prodBolsa);
+      result.current.setCliente({ codCliente: 1, nombre: 'Juan' });
+      result.current.setDescuento({ tipo: 'monto', valor: 1000 });
+    });
+
+    let estacionada;
+    act(() => {
+      estacionada = result.current.estacionar('Juan - bolsa');
+    });
+
+    expect(estacionada.nombre).toBe('Juan - bolsa');
+    expect(result.current.cartItems).toEqual([]);
+    expect(result.current.cliente).toBeNull();
+    expect(result.current.descuento).toBeNull();
+    expect(result.current.enEspera).toHaveLength(1);
+
+    // Carga otra venta activa y retoma la estacionada: la activa pasa a espera
+    act(() => {
+      result.current.addToCart(prodSuelto);
+    });
+    act(() => {
+      result.current.retomar(estacionada.id);
+    });
+
+    expect(result.current.cartItems[0]._key).toBe('10-101');
+    expect(result.current.cliente).toEqual({ codCliente: 1, nombre: 'Juan' });
+    expect(result.current.total).toBe(24000);
+    expect(result.current.enEspera).toHaveLength(1);
+    expect(result.current.enEspera[0].cartItems[0]._key).toBe('10-102');
+  });
+
+  it('persiste el ticket activo y las ventas en espera en localStorage al reabrir la app', () => {
+    const primero = renderHook(useCart, { wrapper });
+
+    act(() => {
+      primero.result.current.addToCart(prodBolsa);
+      primero.result.current.setCliente({ codCliente: 9, nombre: 'Sofía' });
+    });
+    act(() => {
+      primero.result.current.estacionar('Sofía');
+    });
+    act(() => {
+      primero.result.current.addToCart(prodSuelto);
+      primero.result.current.setDescuento({ tipo: 'monto', valor: 200 });
+    });
+    primero.unmount();
+
+    // Se vuelve a montar CartProvider simulando reapertura de la app
+    const segundo = renderHook(useCart, { wrapper });
+    expect(segundo.result.current.cartItems).toHaveLength(1);
+    expect(segundo.result.current.cartItems[0]._key).toBe('10-102');
+    expect(segundo.result.current.total).toBe(1300);
+    expect(segundo.result.current.enEspera).toHaveLength(1);
+    expect(segundo.result.current.enEspera[0].nombre).toBe('Sofía');
+  });
+
+  it('al refrescar el catálogo actualiza precios en el ticket, avisa en cambiosDePrecio y saca lo dado de baja', async () => {
+    resetearCatalogo();
+    const { result } = renderHook(useCart, { wrapper });
+
+    act(() => {
+      result.current.addToCart({
+        id: 10,
+        nombre: 'Sabrosito Perro',
+        selectedPtp: { id: 101, precio: 1500, tipo_presentacion: { nombreTipoPresentacion: '1Kg' } },
+      });
+      result.current.addToCart({
+        id: 20,
+        nombre: 'Producto Viejo',
+        selectedPtp: { id: 201, precio: 900, tipo_presentacion: { nombreTipoPresentacion: 'Unidad' } },
+      });
+    });
+
+    vi.spyOn(api, 'get').mockImplementation(async (url) => {
+      if (url === '/api/productos') {
+        return [
+          {
+            id: 10,
+            nombre: 'Sabrosito Perro',
+            presentaciones: [
+              { id: 101, precio: 1850, tipo_presentacion: { nombreTipoPresentacion: '1Kg' } },
+            ],
+          },
+          // Producto 20 ya no viene (dado de baja)
+        ];
+      }
+      return [];
+    });
+
+    await act(async () => {
+      await refrescarCatalogo();
+    });
+
+    expect(result.current.cartItems).toHaveLength(1);
+    expect(result.current.cartItems[0].selectedPtp.precio).toBe(1850);
+    expect(result.current.total).toBe(1850);
+
+    expect(result.current.cambiosDePrecio).toEqual([
+      expect.objectContaining({
+        key: '10-101',
+        precioAnterior: 1500,
+        precioNuevo: 1850,
+        dadoDeBaja: false,
+      }),
+      expect.objectContaining({
+        key: '20-201',
+        nombre: 'Producto Viejo',
+        precioAnterior: 900,
+        precioNuevo: null,
+        dadoDeBaja: true,
+      }),
+    ]);
+
+    act(() => {
+      result.current.limpiarCambiosDePrecio();
+    });
+    expect(result.current.cambiosDePrecio).toEqual([]);
   });
 
   it('quita un ítem específico y vacía todo el carrito con clearCart', () => {

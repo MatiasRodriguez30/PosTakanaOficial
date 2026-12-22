@@ -1,5 +1,6 @@
-import { describe, it, test, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
+  redondearCentavos,
   formatearPesos,
   formatearCantidad,
   parsearFechaUTC,
@@ -20,6 +21,17 @@ import {
 const normEspacios = (str) => str.replace(/\u00a0/g, ' ');
 
 describe('formato.js', () => {
+  describe('redondearCentavos', () => {
+    it('redondea a dos decimales manejando punto flotante, negativos y no finitos', () => {
+      expect(redondearCentavos(0.1 + 0.2)).toBe(0.3);
+      expect(redondearCentavos(1.005)).toBe(1.01);
+      expect(redondearCentavos(-1.005)).toBe(-1.01);
+      expect(redondearCentavos(100 / 3)).toBe(33.33);
+      expect(redondearCentavos(NaN)).toBe(0);
+      expect(redondearCentavos(Infinity)).toBe(0);
+    });
+  });
+
   describe('formatearPesos', () => {
     it('formatea importes en pesos argentinos con dos decimales y separadores locales', () => {
       expect(normEspacios(formatearPesos(0))).toBe('$ 0,00');
@@ -345,8 +357,7 @@ describe('formato.js', () => {
       expect(document.querySelectorAll('iframe')).toHaveLength(0);
     });
 
-    // Bug menor documentado: en imprimirTicket, <title> interpola venta.nroRegistro sin escaparHtml()
-    test.fails('imprimirTicket escapa HTML también en nroRegistro dentro de <title> (bug documentado)', () => {
+    it('imprimirTicket escapa HTML también en nroRegistro dentro de <title>', () => {
       vi.useFakeTimers();
       imprimirTicket({
         ...ventaCompleta,

@@ -2,7 +2,24 @@ import React, { useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { formatearPesos, formatearCantidad } from '../formato';
 
-const aNumero = (texto) => parseFloat(String(texto).replace(/\./g, '').replace(',', '.'));
+// Interpreta números escritos en formato argentino o decimal con punto:
+// "1.250,50" -> 1250.5, "500.50" -> 500.5, "1.250" -> 1250, "1.5" -> 1.5, "12.500" -> 12500
+// (un solo punto con exactamente 3 decimales y parte entera != 0 = separador de miles).
+export const aNumero = (texto) => {
+  const limpio = String(texto ?? '').trim().replace(/\s+/g, '');
+  if (!limpio) return NaN;
+  if (limpio.includes(',')) {
+    return parseFloat(limpio.replace(/\./g, '').replace(',', '.'));
+  }
+  const partes = limpio.split('.');
+  if (partes.length > 2) {
+    return parseFloat(limpio.replace(/\./g, ''));
+  }
+  if (partes.length === 2 && /^[1-9]\d*$/.test(partes[0]) && /^\d{3}$/.test(partes[1])) {
+    return parseFloat(partes[0] + partes[1]);
+  }
+  return parseFloat(limpio);
+};
 
 // Kilos de la presentación si su nombre los dice ("1Kg", "20 kg", "1,5kg"), si no null.
 const kilosDe = (presentacion) => {

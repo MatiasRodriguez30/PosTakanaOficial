@@ -1,4 +1,4 @@
-import { describe, it, test, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { api, getApiUrl } from './api';
 
 const respuestaJson = (body, { status = 200, ok = status >= 200 && status < 300 } = {}) => ({
@@ -218,9 +218,7 @@ describe('api.js', () => {
       });
     });
 
-    // Bug documentado: FastAPI devuelve 422 con detail como array de objetos;
-    // new Error(data.detail) termina mostrando "[object Object]".
-    test.fails('muestra un mensaje legible cuando FastAPI devuelve 422 con detail como array (bug documentado)', async () => {
+    it('muestra un mensaje legible cuando FastAPI devuelve 422 con detail como array', async () => {
       vi.spyOn(globalThis, 'fetch').mockResolvedValue(
         respuestaJson(
           { detail: [{ loc: ['body', 'precio'], msg: 'debe ser mayor a 0', type: 'value_error' }] },
@@ -234,7 +232,9 @@ describe('api.js', () => {
       } catch (e) {
         atrapado = e;
       }
+      expect(atrapado.status).toBe(422);
       expect(atrapado.message).not.toContain('[object Object]');
+      expect(atrapado.message).toContain('precio');
       expect(atrapado.message).toContain('debe ser mayor a 0');
     });
 

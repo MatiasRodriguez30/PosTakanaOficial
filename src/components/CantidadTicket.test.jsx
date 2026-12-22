@@ -1,7 +1,7 @@
 import React from 'react';
-import { describe, it, test, expect, vi } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import CantidadTicket from './CantidadTicket';
+import CantidadTicket, { aNumero } from './CantidadTicket';
 
 const normEspacios = (str) => str.replace(/\u00a0/g, ' ');
 
@@ -114,9 +114,19 @@ describe('CantidadTicket', () => {
     expect(onCambiar).not.toHaveBeenCalled();
   });
 
-  // Bug documentado: aNumero borra TODOS los puntos (.replace(/\./g, '')), por lo que
-  // si alguien escribe "500.50" con punto decimal, lo interpreta como $50.050 (cantidad 50,05x).
-  test.fails('interpreta "500.50" en importe como quinientos con cincuenta centavos y no $50.050 (bug documentado)', () => {
+  it('aNumero interpreta miles y decimales correctamente en todos los casos límite', () => {
+    expect(aNumero('1.250,50')).toBe(1250.5);
+    expect(aNumero('500.50')).toBe(500.5);
+    expect(aNumero('1.250')).toBe(1250);
+    expect(aNumero('1.5')).toBe(1.5);
+    expect(aNumero('12.500')).toBe(12500);
+    expect(aNumero('1.250.000')).toBe(1250000);
+    expect(aNumero('0.500')).toBe(0.5);
+    expect(aNumero('500')).toBe(500);
+    expect(Number.isNaN(aNumero(''))).toBe(true);
+  });
+
+  it('interpreta "500.50" en importe como quinientos con cincuenta centavos y no $50.050', () => {
     const onCambiar = vi.fn();
     render(<CantidadTicket cantidad={1} precio={1000} presentacion="1Kg" onCambiar={onCambiar} />);
 
