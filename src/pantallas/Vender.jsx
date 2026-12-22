@@ -148,7 +148,7 @@ export default function Vender() {
               : <Vacio icono={SearchX} titulo={consulta ? `Nada con “${consulta}”` : 'No hay productos en esta categoría'} accion={<Boton onClick={() => { setTexto(''); setFiltro(null); }}>Ver todos</Boton>} />)}
         </div>
         <div className="md:hidden shrink-0 flex items-center gap-2 p-2 bg-white dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700">
-          <button type="button" onClick={() => setVentana('ticket')} className="flex-1 min-h-[52px] px-2 text-left" aria-label={`Ver ticket: ${cantidadItems} productos, ${formatearPesos(cart.total)}`}>
+          <button type="button" onClick={() => setVentana('ticket')} className="flex-1 min-h-[52px] px-2 text-left">
             <span className="block text-sm text-slate-600 dark:text-slate-400 underline underline-offset-2">{cantidadItems ? `Ver ticket (${cantidadItems})` : 'Ticket vacío'}</span>
             <span className="font-precio font-bold text-2xl leading-none tabular-nums">{formatearPesos(cart.total)}</span>
           </button>
