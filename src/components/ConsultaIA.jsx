@@ -1,27 +1,23 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import {
-  Bot,
-  Send,
-  User,
-  Code2,
-  Loader2,
-  MessageSquare,
-  Mic,
-  Square,
-  X,
-} from 'lucide-react';
-import { api } from '../api';
+import { Code2, FileText, Loader2, Mic, SquarePen } from 'lucide-react';
+import { api, getApiUrl } from '../api';
+import { agregar, cambiar, cancelar, empezarDeNuevo, hayPedido, mandar, setPedido, useCharla } from '../charla';
 import { reproducirBeepEscaneo } from '../formato';
 import { escanear } from '../escaner';
+import { Boton } from '../ui';
+import Redactor from './asistente/Redactor';
 import TarjetaAccionIA from './TarjetaAccionIA';
 import TarjetaProductoIA from './TarjetaProductoIA';
 
 const SUGERENCIAS = [
-  '¿Cuánto está el Voraz 20kg?',
-  '¿Cuál fue el total facturado hoy?',
-  'Creá Sabrositos perro 1kg a 2500 y 20kg a 38000',
+  '¿Cuánto vendí hoy?',
   '¿Cuáles son los 5 productos más vendidos?',
+  'Creá Sabrositos perro de 1 kg y de 20 kg',
 ];
+// La IA a veces marca negritas con **: el resto se muestra tal cual, nunca como HTML.
+const conNegritas = (t) => (t || '').split(/\*\*([^*\n]+)\*\*/).map((x, i) => (i % 2 ? <strong key={i}>{x}</strong> : x));
+const CLAVE_ESFUERZO = 'TAKANA_ASISTENTE_ESFUERZO';
+const leerEsfuerzo = () => { try { return localStorage.getItem(CLAVE_ESFUERZO) || 'low'; } catch { return 'low'; } };
 
 function elegirMimeGrabacion() {
   if (typeof MediaRecorder === 'undefined') return '';
@@ -29,20 +25,15 @@ function elegirMimeGrabacion() {
   return opciones.find((m) => MediaRecorder.isTypeSupported(m)) || '';
 }
 
-function formatearSegundos(seg) {
-  const m = Math.floor(seg / 60);
-  const s = seg % 60;
-  return `${m}:${String(s).padStart(2, '0')}`;
-}
-
 // Asistente de IA (voz y texto) para consultar datos y gestionar productos.
 // Ninguna escritura se aplica automáticamente: toda creación, modificación o
 // baja requiere confirmación explícita en una tarjeta dentro del chat.
 export default function ConsultaIA() {
-  const [mensajes, setMensajes] = useState([]);
-  const mensajesRef = useRef([]);
-  const [pregunta, setPregunta] = useState('');
-  const [estadoCarga, setEstadoCarga] = useState(''); // '' | 'transcribiendo' | 'procesando'
+  const { mensajes, pedido } = useCharla();
+  const [archivos, setArchivos] = useState([]);
+  const [arrastrando, setArrastrando] = useState(false);
+  const [ia, setIa] = useState(null);
+  const [esfuerzo, setEsfuerzo] = useState(leerEsfuerzo);
 
   const [categorias, setCategorias] = useState([]);
   const [presentaciones, setPresentaciones] = useState([]);
@@ -56,10 +47,8 @@ export default function ConsultaIA() {
   const cancelarGrabacionRef = useRef(false);
   const timerRef = useRef(null);
 
-  // Escáner de cámara compartido para las tarjetas de acción
-
   const scrollRef = useRef(null);
-  const loading = Boolean(estadoCarga);
+  const loading = Boolean(pedido);
 
   const cargarPresentaciones = useCallback(async () => {
     try {
@@ -76,15 +65,12 @@ export default function ConsultaIA() {
       .then((cats) => setCategorias(Array.isArray(cats) ? cats : []))
       .catch(() => {});
     cargarPresentaciones();
+    api.get('/api/ia').then(setIa).catch(() => {});
   }, [cargarPresentaciones]);
 
   useEffect(() => {
-    mensajesRef.current = mensajes;
-  }, [mensajes]);
-
-  useEffect(() => {
-    scrollRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [mensajes, estadoCarga]);
+    scrollRef.current?.scrollIntoView?.({ block: 'end' });
+  }, [mensajes.length, pedido?.paso]);
 
   const limpiarRecursosAudio = useCallback(() => {
     if (timerRef.current) {
@@ -103,62 +89,17 @@ export default function ConsultaIA() {
 
   useEffect(() => limpiarRecursosAudio, [limpiarRecursosAudio]);
 
-  const agregarMensaje = useCallback((msg) => {
-    setMensajes((prev) => {
-      const next = [...prev, { id: `${Date.now()}-${Math.random()}`, ...msg }];
-      mensajesRef.current = next;
-      return next;
-    });
-  }, []);
-
-  const actualizarMensaje = useCallback((id, cambios) => {
-    setMensajes((prev) => prev.map((m) => (m.id === id ? { ...m, ...cambios } : m)));
-  }, []);
-
-  const enviar = async (textoPregunta, opciones = {}) => {
-    const { esVoz = false, yaMostrado = false } = opciones;
-    const texto = (textoPregunta ?? pregunta).trim();
-    if (!texto || (loading && !yaMostrado)) return;
-
-    const listaBase = yaMostrado ? mensajesRef.current.slice(0, -1) : mensajesRef.current;
-    const historial = listaBase
-      .filter((m) => !m.error && m.texto && m.texto.trim())
-      .slice(-4)
-      .map((m) => ({ rol: m.rol, texto: m.texto.trim().slice(0, 500) }));
-
-    if (!yaMostrado) {
-      agregarMensaje({ rol: 'user', texto, esVoz });
-    }
-    setPregunta('');
-    setEstadoCarga('procesando');
-
-    try {
-      const data = await api.post('/api/ai/asistente', { texto, historial }, 60000);
-      agregarMensaje({
-        rol: 'ia',
-        texto: data.respuesta,
-        sql: data.sql || null,
-        propuesta: data.propuesta || null,
-        productos: Array.isArray(data.productos) ? data.productos : [],
-        estadoPropuesta: data.propuesta ? 'pendiente' : null,
-        resultadoPropuesta: null,
-      });
-    } catch (e) {
-      agregarMensaje({
-        rol: 'ia',
-        texto: e.message || 'Ocurrió un error al consultar el asistente.',
-        error: true,
-      });
-    } finally {
-      setEstadoCarga('');
-    }
-  };
+  const conAgy = ia?.activa === 'agy';
+  const enviar = (texto, adjuntos = [], opciones = {}) => mandar({ texto, archivos: adjuntos, esfuerzo: conAgy ? esfuerzo : undefined, ...opciones });
+  const cambiarEsfuerzo = (v) => { setEsfuerzo(v); try { localStorage.setItem(CLAVE_ESFUERZO, v); } catch { /* modo privado */ } };
+  const cambiarPropuesta = (idMensaje, n, cambios) => cambiar(idMensaje, (m) => ({ propuestas: m.propuestas.map((p, i) => (i === n ? { ...p, ...cambios } : p)) }));
+  const hayGemini = conAgy && ia.proveedores.some((p) => p.id === 'gemini' && p.tieneClave);
 
   const iniciarGrabacion = async () => {
     if (loading || grabando) return;
 
     if (window.isSecureContext === false) {
-      agregarMensaje({
+      agregar({
         rol: 'ia',
         texto: 'El micrófono requiere una conexión segura (HTTPS).',
         error: true,
@@ -166,7 +107,7 @@ export default function ConsultaIA() {
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      agregarMensaje({
+      agregar({
         rol: 'ia',
         texto: 'Este navegador no soporta grabación de audio.',
         error: true,
@@ -202,18 +143,18 @@ export default function ConsultaIA() {
         const fd = new FormData();
         fd.append('audio', blob, `nota.${ext}`);
 
-        setEstadoCarga('transcribiendo');
+        setPedido({ mandando: false, paso: 'Pasando el audio a texto…' });
         try {
           const res = await api.upload('/api/ai/transcribir', fd, false, 120000);
+          if (!hayPedido()) return; // lo frenaron mientras se transcribía
           const texto = (res.texto || '').trim();
           if (!texto) {
             throw new Error('No se detectó voz en el audio.');
           }
-          agregarMensaje({ rol: 'user', texto, esVoz: true });
-          await enviar(texto, { esVoz: true, yaMostrado: true });
+          await enviar(texto, [], { esVoz: true });
         } catch (e) {
-          setEstadoCarga('');
-          agregarMensaje({
+          setPedido(null);
+          agregar({
             rol: 'ia',
             texto: e.message || 'No se pudo transcribir el audio.',
             error: true,
@@ -229,7 +170,7 @@ export default function ConsultaIA() {
       }, 1000);
     } catch (e) {
       limpiarRecursosAudio();
-      agregarMensaje({
+      agregar({
         rol: 'ia',
         texto:
           e?.name === 'NotAllowedError'
@@ -260,7 +201,7 @@ export default function ConsultaIA() {
         }
       } catch (err) {
         if (!/cancel/i.test(err?.message || '')) {
-          agregarMensaje({
+          agregar({
             rol: 'ia',
             texto: 'No se pudo abrir el escáner de cámara.',
             error: true,
@@ -268,236 +209,128 @@ export default function ConsultaIA() {
         }
       }
     },
-    [agregarMensaje]
+    []
   );
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    enviar();
+  const soltar = (e) => {
+    e.preventDefault(); setArrastrando(false);
+    const nuevos = [...e.dataTransfer.files].map((file) => ({ file, nombre: file.name, vista: file.type.startsWith('image/') ? URL.createObjectURL(file) : null }));
+    if (nuevos.length) setArchivos((prev) => [...prev, ...nuevos].slice(0, 8));
   };
 
   return (
-    <div className="flex flex-col h-full overflow-hidden">
-      <div className="px-4 md:px-6 py-4 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 shrink-0">
-        <h1 className="text-xl md:text-2xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2.5">
-          <Bot className="text-brand-700 dark:text-brand-400" size={22} />
-          Asistente del POS
-        </h1>
-        <p className="text-slate-600 dark:text-slate-400 text-xs md:text-sm mt-0.5">
-          Consultá datos o dictá altas, cambios y bajas de productos por voz o texto. Todo cambio pide confirmación antes de guardarse.
-        </p>
+    <div
+      className="flex flex-col h-full overflow-hidden"
+      onDragOver={(e) => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); setArrastrando(true); } }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setArrastrando(false); }}
+      onDrop={soltar}
+    >
+      <div className="px-4 md:px-6 py-3 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 shrink-0 flex items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl md:text-2xl font-bold">Asistente</h1>
+          {ia && <p className="text-sm text-slate-600 dark:text-slate-400">Con {ia.proveedores.find((p) => p.id === ia.activa)?.nombre}</p>}
+        </div>
+        {mensajes.length > 0 && <Boton icono={SquarePen} onClick={empezarDeNuevo}>Charla nueva</Boton>}
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-4">
-        {mensajes.length === 0 && (
-          <div className="surface-card flex flex-col items-center justify-center min-h-[260px] p-6 text-center gap-4">
-            <MessageSquare size={36} className="text-slate-400" />
-            <div>
-              <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                Consultas y gestión rápida
-              </p>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                Escribí, tocá el micrófono para dictar, o probá con uno de estos ejemplos.
-              </p>
-            </div>
-            <div className="flex flex-wrap justify-center gap-2 max-w-2xl">
-              {SUGERENCIAS.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => enviar(s)}
-                  className="px-3 py-2 rounded-lg text-xs font-medium bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-200 hover:border-brand-700 dark:hover:border-brand-400 hover:bg-brand-50 dark:hover:bg-brand-950/40 transition-colors"
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {mensajes.map((m) => (
-          <div key={m.id} className={`flex gap-3 ${m.rol === 'user' ? 'justify-end' : 'justify-start'}`}>
-            {m.rol === 'ia' && (
-              <div className="shrink-0 w-8 h-8 rounded-lg bg-brand-50 dark:bg-brand-950/60 border border-brand-200 dark:border-brand-800 flex items-center justify-center">
-                <Bot size={16} className="text-brand-700 dark:text-brand-300" />
+      <div className="flex-1 overflow-y-auto">
+        <div className="max-w-3xl mx-auto p-4 md:p-6 space-y-5" aria-live="polite">
+          {mensajes.length === 0 && (
+            <div className="pt-6 md:pt-16">
+              <p className="text-2xl md:text-3xl font-bold">¿Qué necesitás?</p>
+              <p className="mt-2 text-slate-600 dark:text-slate-400 max-w-prose">Preguntá por tus ventas, o mandá una foto de una bolsa, un PDF o una planilla y pedí qué hacer. Si hay que cambiar algo, te lo muestra antes y lo confirmás vos.</p>
+              <div className="mt-5 flex flex-col items-start gap-2">
+                {SUGERENCIAS.map((t) => (
+                  <button key={t} type="button" disabled={loading} onClick={() => enviar(t)} className="min-h-[44px] px-4 py-2 rounded-lg text-left border border-slate-400 dark:border-slate-500 hover:border-brand-700 dark:hover:border-brand-300">{t}</button>
+                ))}
               </div>
-            )}
+            </div>
+          )}
 
-            <div
-              className={`${
-                m.propuesta || (m.productos && m.productos.length > 0)
-                  ? 'w-full max-w-xl'
-                  : 'max-w-[85%] md:max-w-[75%]'
-              } rounded-lg px-4 py-3 text-sm whitespace-pre-wrap leading-relaxed ${
-                m.rol === 'user'
-                  ? 'bg-brand-700 text-white'
-                  : m.error
-                  ? 'bg-red-50 dark:bg-red-950/50 border border-red-300 dark:border-red-800 text-red-900 dark:text-red-200'
-                  : 'surface-card text-slate-900 dark:text-slate-100'
-              }`}
-            >
-              {m.esVoz && m.rol === 'user' && (
-                <div className="flex items-center gap-1 text-[11px] text-white/80 mb-1">
-                  <Mic size={11} />
-                  <span>Dictado por voz</span>
-                </div>
-              )}
-              {m.texto}
-
-              {m.productos && m.productos.length > 0 && (
-                <div className="mt-2.5 space-y-2">
-                  {m.productos.map((prod) => (
-                    <TarjetaProductoIA
-                      key={prod.id}
-                      producto={prod}
-                      onSolicitarEscaneo={solicitarEscaneo}
-                      onSkuActualizado={(idProd, codPres, nuevoSku) =>
-                        setMensajes((prev) =>
-                          prev.map((msg) =>
-                            msg.id !== m.id
-                              ? msg
-                              : {
-                                  ...msg,
-                                  productos: (msg.productos || []).map((p) =>
-                                    p.id !== idProd
-                                      ? p
-                                      : {
-                                          ...p,
-                                          presentaciones: (p.presentaciones || []).map((pp) =>
-                                            pp.codTipoPresentacion === codPres
-                                              ? { ...pp, sku: nuevoSku }
-                                              : pp
-                                          ),
-                                        }
-                                  ),
-                                }
-                          )
-                        )
-                      }
-                    />
+          {mensajes.map((m) => (m.rol === 'user' ? (
+            <div key={m.id} className="flex flex-col items-end gap-2">
+              {m.archivos?.length > 0 && (
+                <ul aria-label="Archivos mandados" className="flex flex-wrap justify-end gap-2">
+                  {m.archivos.map((a, n) => (
+                    <li key={n}>{a.vista
+                      ? <img src={a.vista} alt={a.nombre} className="max-w-[12rem] max-h-48 rounded-lg object-cover border border-slate-300 dark:border-slate-600" />
+                      : <span className="flex items-center gap-2 min-h-[44px] px-3 rounded-lg border border-slate-300 dark:border-slate-600"><FileText size={18} aria-hidden="true" /><span className="truncate max-w-[14rem]">{a.nombre}</span></span>}
+                    </li>
                   ))}
+                </ul>
+              )}
+              {m.texto && (
+                <p className="max-w-[85%] rounded-2xl px-4 py-2.5 bg-brand-700 text-white whitespace-pre-wrap break-words">
+                  {m.esVoz && <Mic size={14} className="inline mr-1.5 align-[-2px]" aria-label="Dictado" />}{m.texto}
+                </p>
+              )}
+            </div>
+          ) : (
+            <div key={m.id} className="space-y-3">
+              <p className={`whitespace-pre-wrap break-words leading-relaxed ${m.error ? 'font-medium text-red-800 dark:text-red-300' : ''}`}>{conNegritas(m.texto)}</p>
+              {m.reintento && !loading && m === mensajes[mensajes.length - 1] && (
+                <div className="flex flex-wrap gap-2">
+                  <Boton onClick={() => mandar({ ...m.reintento, repetir: true })}>Reintentar</Boton>
+                  {hayGemini && <Boton onClick={() => mandar({ ...m.reintento, repetir: true, con: 'gemini' })}>Probar con Gemini</Boton>}
                 </div>
               )}
-
-              {m.propuesta && (
+              {m.imagenes?.map((url) => (
+                <a key={url} href={`${getApiUrl()}${url}`} target="_blank" rel="noreferrer" className="block w-fit"><img src={`${getApiUrl()}${url}`} alt="Imagen creada por el asistente" className="max-h-80 rounded-lg border border-slate-300 dark:border-slate-600" /></a>
+              ))}
+              {m.productos?.map((prod) => (
+                <TarjetaProductoIA
+                  key={prod.id}
+                  producto={prod}
+                  onSolicitarEscaneo={solicitarEscaneo}
+                  onSkuActualizado={(idProd, codPres, sku) => cambiar(m.id, (x) => ({
+                    productos: x.productos.map((p) => (p.id !== idProd ? p : { ...p, presentaciones: (p.presentaciones || []).map((pp) => (pp.codTipoPresentacion === codPres ? { ...pp, sku } : pp)) })),
+                  }))}
+                />
+              ))}
+              {m.propuestas?.length > 1 && <p className="font-semibold">{m.propuestas.length} cambios para revisar, {m.propuestas.filter((p) => p.estado === 'pendiente').length} sin confirmar</p>}
+              {m.propuestas?.map((p, n) => (
                 <TarjetaAccionIA
-                  propuesta={m.propuesta}
-                  estado={m.estadoPropuesta}
-                  resultado={m.resultadoPropuesta}
+                  key={n}
+                  propuesta={p.datos}
+                  estado={p.estado}
+                  resultado={p.resultado}
                   categoriasCatalogo={categorias}
                   presentacionesCatalogo={presentaciones}
-                  onConfirmada={(resultado) =>
-                    actualizarMensaje(m.id, {
-                      estadoPropuesta: 'confirmada',
-                      resultadoPropuesta: resultado,
-                    })
-                  }
-                  onCancelada={() =>
-                    actualizarMensaje(m.id, { estadoPropuesta: 'cancelada' })
-                  }
+                  onConfirmada={(resultado) => cambiarPropuesta(m.id, n, { estado: 'confirmada', resultado })}
+                  onCancelada={() => cambiarPropuesta(m.id, n, { estado: 'cancelada' })}
                   onSolicitarEscaneo={solicitarEscaneo}
                   onPresentacionCreada={cargarPresentaciones}
                 />
-              )}
-
+              ))}
               {m.sql && (
-                <details className="mt-2.5 pt-2 border-t border-slate-200 dark:border-slate-700">
-                  <summary className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-400 cursor-pointer hover:text-slate-900 dark:hover:text-slate-200">
-                    <Code2 size={13} /> Ver consulta SQL generada
-                  </summary>
-                  <pre className="mt-2 text-[11px] font-mono text-slate-800 dark:text-slate-200 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md p-2.5 overflow-x-auto">
-                    {m.sql}
-                  </pre>
+                <details className="pt-2 border-t border-slate-200 dark:border-slate-700">
+                  <summary className="min-h-[44px] inline-flex items-center gap-1.5 text-sm cursor-pointer text-slate-600 dark:text-slate-400"><Code2 size={14} /> Ver la consulta que hizo</summary>
+                  <pre tabIndex={0} className="mt-1 text-xs font-mono bg-slate-100 dark:bg-slate-900 rounded-md p-2.5 overflow-x-auto">{m.sql}</pre>
                 </details>
               )}
             </div>
+          )))}
 
-            {m.rol === 'user' && (
-              <div className="shrink-0 w-8 h-8 rounded-lg bg-slate-200 dark:bg-slate-700 flex items-center justify-center">
-                <User size={16} className="text-slate-700 dark:text-slate-200" />
-              </div>
-            )}
-          </div>
-        ))}
-
-        {loading && (
-          <div className="flex gap-3 justify-start">
-            <div className="shrink-0 w-8 h-8 rounded-lg bg-brand-50 dark:bg-brand-950/60 border border-brand-200 dark:border-brand-800 flex items-center justify-center">
-              <Bot size={16} className="text-brand-700 dark:text-brand-300" />
+          {loading && (
+            <div role="status" className="flex items-center gap-2.5 text-slate-600 dark:text-slate-300">
+              <Loader2 size={18} className="animate-spin" aria-hidden="true" />
+              <span>{pedido.paso}{conAgy && pedido.nro && <span className="block text-sm">Puede tardar un minuto. Podés seguir vendiendo y volver.</span>}</span>
             </div>
-            <div className="surface-card px-4 py-2.5 flex items-center gap-2 text-slate-600 dark:text-slate-300 text-sm">
-              <Loader2 size={15} className="animate-spin text-brand-700 dark:text-brand-400" />
-              {estadoCarga === 'transcribiendo'
-                ? 'Transcribiendo audio (la primera vez puede demorar unos segundos)...'
-                : 'Procesando pedido...'}
-            </div>
-          </div>
-        )}
-        <div ref={scrollRef} />
+          )}
+          <div ref={scrollRef} />
+        </div>
       </div>
 
-      <form
-        onSubmit={handleSubmit}
-        className="p-3 md:p-4 bg-white dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700 shrink-0"
-      >
-        {grabando ? (
-          <div className="flex items-center justify-between gap-2 h-11 px-3 rounded-lg border-2 border-red-600 dark:border-red-500 bg-red-50 dark:bg-red-950/40">
-            <div className="flex items-center gap-2.5 text-sm font-medium text-red-800 dark:text-red-200">
-              <span className="w-2.5 h-2.5 rounded-full bg-red-600 animate-pulse" />
-              <span>Grabando</span>
-              <span className="font-mono text-xs tabular-nums">{formatearSegundos(segundosGrabacion)}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => detenerGrabacion(true)}
-                className="btn-secondary h-8 px-2.5 text-xs inline-flex items-center gap-1"
-              >
-                <X size={14} />
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={() => detenerGrabacion(false)}
-                className="btn-danger h-8 px-3 text-xs inline-flex items-center gap-1.5"
-              >
-                <Square size={12} fill="currentColor" />
-                Enviar audio
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={pregunta}
-              onChange={(e) => setPregunta(e.target.value)}
-              placeholder="Escribí una consulta o pedido, o grabá un audio…"
-              disabled={loading}
-              className="input-base h-11 flex-1"
-            />
-            <button
-              type="button"
-              onClick={iniciarGrabacion}
-              disabled={loading}
-              aria-label="Grabar audio"
-              title="Dictar pedido por voz"
-              className="shrink-0 h-11 w-11 btn-secondary flex items-center justify-center"
-            >
-              <Mic size={18} />
-            </button>
-            <button
-              type="submit"
-              disabled={loading || !pregunta.trim()}
-              aria-label="Enviar"
-              className="shrink-0 h-11 px-4 btn-brand flex items-center justify-center gap-2 text-sm"
-            >
-              <Send size={17} />
-              <span className="hidden sm:inline">Enviar</span>
-            </button>
-          </div>
-        )}
-      </form>
+      <div className="shrink-0 p-3 md:p-4">
+        <div className="max-w-3xl mx-auto">
+          {arrastrando && <p className="mb-2 p-4 rounded-lg border-2 border-dashed border-brand-700 dark:border-brand-300 text-center font-semibold">Soltá los archivos acá</p>}
+          <Redactor
+            ocupado={loading} conEsfuerzo={conAgy} esfuerzo={esfuerzo} onEsfuerzo={cambiarEsfuerzo}
+            archivos={archivos} setArchivos={setArchivos} onMandar={(t, a) => enviar(t, a)} onFrenar={cancelar}
+            grabacion={{ grabando, segundos: segundosGrabacion, iniciar: iniciarGrabacion, detener: detenerGrabacion }}
+          />
+        </div>
+      </div>
     </div>
   );
 }

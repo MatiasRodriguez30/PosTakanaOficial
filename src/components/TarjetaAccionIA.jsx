@@ -13,7 +13,7 @@ import {
   Archive,
   AlertCircle,
 } from 'lucide-react';
-import { api } from '../api';
+import { api, getApiUrl } from '../api';
 import { formatearPesos, reproducirBeepEscaneo } from '../formato';
 import CampoCodigoBarras from './CampoCodigoBarras';
 
@@ -40,13 +40,14 @@ export default function TarjetaAccionIA({
       codTipoPresentacion: p.codTipoPresentacion ?? null,
       nombreTipoNuevo: p.nombreTipoNuevo ?? null,
       requiereCodigoInterno: Boolean(p.requiereCodigoInterno),
-      precio: p.precio !== undefined && p.precio !== null ? String(p.precio) : '',
+      precio: p.precio ? String(p.precio) : '', // vacío = sin precio
       precioAnterior: p.precioAnterior ?? null,
       sku: p.sku || '',
       estado: p.estado || 'nueva',
       quitar: p.estado === 'quitar',
     }))
   );
+  const [conFoto, setConFoto] = useState(Boolean(propuesta.foto));
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState('');
 
@@ -174,7 +175,7 @@ export default function TarjetaAccionIA({
         codsVistos.add(p.codTipoPresentacion);
       }
       const num = Number(String(p.precio).replace(',', '.'));
-      if (p.precio === '' || !Number.isFinite(num) || num < 0) {
+      if (!Number.isFinite(num) || num < 0) {
         setError('Indicá un precio válido en cada presentación.');
         return;
       }
@@ -187,6 +188,7 @@ export default function TarjetaAccionIA({
         idProducto: esModificar ? propuesta.idProducto : null,
         nombre: nombreLimpio,
         categorias,
+        foto: conFoto ? propuesta.foto : null,
         presentaciones: activas.map((p) => ({
           codTipoPresentacion: p.codTipoPresentacion,
           nombreTipoNuevo: p.codTipoPresentacion ? null : (p.nombreTipoNuevo || '').trim(),
@@ -266,7 +268,7 @@ export default function TarjetaAccionIA({
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="font-semibold text-slate-800 dark:text-slate-100">{nomTipo}</span>
                     <span className="text-slate-600 dark:text-slate-300 tabular-nums">
-                      {formatearPesos(pp.precio)}
+                      {pp.precio > 0 ? formatearPesos(pp.precio) : 'Sin precio'}
                     </span>
                   </div>
                   {pp.sku ? (
@@ -329,7 +331,7 @@ export default function TarjetaAccionIA({
                   key={idx}
                   className="badge-base bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
                 >
-                  {pp.nombreTipo}: {formatearPesos(pp.precio)}
+                  {pp.nombreTipo}: {pp.precio > 0 ? formatearPesos(pp.precio) : 'Sin precio'}
                 </span>
               ))}
             </div>
@@ -395,6 +397,19 @@ export default function TarjetaAccionIA({
           Revisá antes de guardar
         </span>
       </div>
+
+      {propuesta.foto && (
+        <div className="flex items-center gap-3">
+          <img src={`${getApiUrl()}${propuesta.foto}`} alt={`Foto propuesta para ${nombre}`} className={`w-28 h-28 shrink-0 rounded-lg object-contain bg-white border border-slate-300 dark:border-slate-600 ${conFoto ? '' : 'opacity-40'}`} />
+          <div>
+            {propuesta.fotoCreada && <p className="text-sm">Imagen creada con IA: comparala con la bolsa, puede inventar detalles.</p>}
+            <label className="min-h-[44px] flex items-center gap-2 text-sm font-medium cursor-pointer">
+              <input type="checkbox" checked={conFoto} disabled={enviando} onChange={(e) => setConFoto(e.target.checked)} className="w-5 h-5 accent-brand-700" />
+              Usar esta foto
+            </label>
+          </div>
+        </div>
+      )}
 
       {/* Nombre */}
       <div className="space-y-1">
@@ -559,7 +574,7 @@ export default function TarjetaAccionIA({
                   )}
                   {precioCambio && (
                     <span className="text-amber-700 dark:text-amber-300 tabular-nums">
-                      Antes: {formatearPesos(fila.precioAnterior)}
+                      Antes: {fila.precioAnterior > 0 ? formatearPesos(fila.precioAnterior) : 'sin precio'}
                     </span>
                   )}
                   {!fila.quitar && esTipoDesconocido && (

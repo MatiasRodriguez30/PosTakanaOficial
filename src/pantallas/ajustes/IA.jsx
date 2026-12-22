@@ -42,8 +42,8 @@ export default function IA() {
       <form onSubmit={(e) => { e.preventDefault(); enviar(datos, 'IA guardada'); }} className="max-w-3xl space-y-6">
         <fieldset>
           <legend className="text-lg font-bold">IA que usa el POS</legend>
-          <p className="mt-1 text-slate-600 dark:text-slate-400">Hay una sola prendida para todo: el asistente y las fotos de Stock. Se cambia únicamente desde acá; si falla, el POS te avisa y no usa la otra.</p>
-          <div className="mt-3 grid sm:grid-cols-2 gap-2">
+          <p className="mt-1 text-slate-600 dark:text-slate-400">Hay una sola prendida para todo: el asistente y las fotos de Stock. Se cambia únicamente desde acá; si falla, el POS te avisa y no pasa sola a otra.</p>
+          <div className="mt-3 grid sm:grid-cols-3 gap-2">
             {proveedores.map((p) => (
               <label key={p.id} className={`min-h-[56px] px-4 py-2 flex items-center gap-3 rounded-md border-2 cursor-pointer ${datos.activa === p.id ? 'border-brand-700 dark:border-brand-300' : 'border-slate-400 dark:border-slate-500'}`}>
                 <input type="radio" name="ia" value={p.id} checked={datos.activa === p.id} onChange={() => setDatos({ ...datos, activa: p.id })} className="w-5 h-5 accent-brand-700" />
@@ -59,19 +59,20 @@ export default function IA() {
               <legend className="sr-only">{p.nombre}</legend>
               <h2 className="text-lg font-bold">{p.nombre}</h2>
               {p.cobra && <p className={elegida ? '' : 'text-slate-600 dark:text-slate-400'}>Cobra cada pedido a la cuenta de la clave que cargues. De 22 a 1 y de 3 a 7, de lunes a viernes, cobra el doble: en ese horario el POS no la usa y te avisa.</p>}
-              {p.enHoraPico && <p role="status" className="font-semibold">Ahora está en su horario caro.{config.activa === p.id && ' Pasate a Gemini si necesitás la IA ya.'}</p>}
+              {p.enHoraPico && <p role="status" className="font-semibold">Ahora está en su horario caro.{config.activa === p.id && ' Pasate a otra si necesitás la IA ya.'}</p>}
+              {!p.llevaClave && <p className={elegida ? '' : 'text-slate-600 dark:text-slate-400'}>{p.tieneClave ? 'Usa la cuenta de Google con la que agy inició sesión en el servidor y gasta esa misma cuota. Tarda más que Gemini, pero lee archivos, busca en internet y crea imágenes.' : 'No está prendido en el servidor.'}</p>}
               <div className="grid sm:grid-cols-2 gap-4">
-                <Campo etiqueta={`Clave de ${p.nombre}`} ayuda={p.claveDelServidor ? 'Usa la que ya está en el servidor.' : p.tieneClave ? 'Hay una guardada. No se vuelve a mostrar.' : 'Todavía no hay ninguna.'}>
+                {p.llevaClave && <Campo etiqueta={`Clave de ${p.nombre}`} ayuda={p.claveDelServidor ? 'Usa la que ya está en el servidor.' : p.tieneClave ? 'Hay una guardada. No se vuelve a mostrar.' : 'Todavía no hay ninguna.'}>
                   <input type="password" autoComplete="new-password" spellCheck={false} minLength={8} maxLength={300} placeholder={p.tieneClave ? 'Escribí otra para cambiarla' : 'Pegá la clave'}
                     value={datos.claves[p.id] || ''} onChange={(e) => ponerClave(p.id, e.target.value.trim())} />
-                </Campo>
+                </Campo>}
                 <Campo etiqueta={`Modelo de ${p.nombre}`} ayuda={`El recomendado es ${p.modeloSugerido}.`}>
                   <input required maxLength={80} autoComplete="off" spellCheck={false} value={datos.modelos[p.id]} onChange={(e) => setDatos({ ...datos, modelos: { ...datos.modelos, [p.id]: e.target.value.trim() } })} />
                 </Campo>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <Boton ocupado={ocupado === p.id} disabled={!p.tieneClave || cambio || !!ocupado} onClick={() => probar(p.id)}>Probar {p.nombre}</Boton>
-                {p.tieneClave && !p.claveDelServidor && (
+                {p.llevaClave && p.tieneClave && !p.claveDelServidor && (
                   <Boton disabled={!!ocupado || cambio || (elegida && p.id !== 'gemini')} onClick={() => enviar({ ...datos, claves: { [p.id]: null } }, `Se borró la clave de ${p.nombre}`)}>Borrar clave</Boton>
                 )}
                 <span role="status" className={pruebas[p.id]?.ok === false ? 'text-red-700 dark:text-red-300 font-medium' : ''}>{pruebas[p.id]?.texto}</span>
