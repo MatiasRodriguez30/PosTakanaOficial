@@ -53,6 +53,9 @@ test('estantes: se cuenta uno, se vende y sólo ése pide otra foto', async ({ p
     await expect(page.getByRole('button', { name: 'Sacar fotos', exact: true })).toBeVisible();
     expect((await apiAdmin('/api/lugares/estantes')).map((e) => e.estado)).toEqual(['al_dia', 'sin_foto']);
   } finally {
+    // Dejar el Negocio en cero: otras pruebas cuentan qué hay sólo en Casa
+    const negocio = (await apiAdmin('/api/lugares')).find((l) => l.vende).codLugar;
+    await apiAdmin(`/api/lugares/${negocio}/revision`, { method: 'POST', body: JSON.stringify({ items: [], completa: true, fotos: [] }) });
     for (const e of await apiAdmin('/api/lugares/estantes')) await apiAdmin(`/api/lugares/estantes/${e.codEstante}`, { method: 'DELETE' });
     for (const m of ['lugares', 'stock']) await modulo(m, false);
   }
