@@ -20,6 +20,13 @@ const formatoFechaDiaAR = new Intl.DateTimeFormat('en-CA', {
   day: '2-digit',
 });
 
+export function redondearCentavos(valor) {
+  const num = Number(valor);
+  if (!Number.isFinite(num)) return 0;
+  const signo = num < 0 ? -1 : 1;
+  return (signo * Math.round((Math.abs(num) + Number.EPSILON) * 100)) / 100;
+}
+
 export function formatearPesos(valor) {
   const num = Number(valor);
   return formatoARS.format(Number.isFinite(num) ? num : 0);
@@ -180,7 +187,7 @@ export function imprimirTicket(venta) {
 <html lang="es">
 <head>
   <meta charset="utf-8" />
-  <title>Ticket ${venta.nroRegistro ? `#${venta.nroRegistro}` : ''}</title>
+  <title>Ticket ${venta.nroRegistro ? `#${escaparHtml(venta.nroRegistro)}` : ''}</title>
   <style>
     @page { margin: 4mm; }
     * { box-sizing: border-box; }

@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Html5Qrcode, Html5QrcodeScanner, Html5QrcodeSupportedFormats, Html5QrcodeScanType } from 'html5-qrcode';
 import { X, Camera, AlertTriangle, RefreshCw } from 'lucide-react';
 
 const SCANNER_ELEMENT_ID = 'barcode-scanner-viewport';
@@ -9,7 +8,7 @@ const STORAGE_KEY = 'HTML5_QRCODE_DATA';
 const FRONT_LABEL_RE = /front|user|frontal|delantera/i;
 const BACK_LABEL_RE = /back|rear|trasera|environment/i;
 
-const ensureBackCameraPreferred = async () => {
+const ensureBackCameraPreferred = async (Html5Qrcode) => {
   try {
     const cameras = await Html5Qrcode.getCameras();
     if (!cameras || cameras.length < 2) return;
@@ -47,19 +46,6 @@ const ensureBackCameraPreferred = async () => {
   }
 };
 
-const FORMATS = [
-  Html5QrcodeSupportedFormats.EAN_13,
-  Html5QrcodeSupportedFormats.EAN_8,
-  Html5QrcodeSupportedFormats.UPC_A,
-  Html5QrcodeSupportedFormats.UPC_E,
-  Html5QrcodeSupportedFormats.CODE_128,
-  Html5QrcodeSupportedFormats.CODE_39,
-  Html5QrcodeSupportedFormats.CODE_93,
-  Html5QrcodeSupportedFormats.ITF,
-  Html5QrcodeSupportedFormats.CODABAR,
-  Html5QrcodeSupportedFormats.QR_CODE,
-];
-
 const BarcodeScannerModal = ({ onScan, onClose }) => {
   const scannerRef = useRef(null);
   const [error, setError] = useState(null);
@@ -90,7 +76,37 @@ const BarcodeScannerModal = ({ onScan, onClose }) => {
     let observer = null;
 
     const init = async () => {
-      await ensureBackCameraPreferred();
+      let mod;
+      try {
+        // Carga diferida: html5-qrcode queda fuera del paquete inicial
+        mod = await import('html5-qrcode');
+      } catch {
+        if (!cancelled) setError('No se pudo cargar el escáner de cámara.');
+        return;
+      }
+      if (cancelled) return;
+
+      const {
+        Html5Qrcode,
+        Html5QrcodeScanner,
+        Html5QrcodeSupportedFormats,
+        Html5QrcodeScanType,
+      } = mod;
+
+      const formats = [
+        Html5QrcodeSupportedFormats.EAN_13,
+        Html5QrcodeSupportedFormats.EAN_8,
+        Html5QrcodeSupportedFormats.UPC_A,
+        Html5QrcodeSupportedFormats.UPC_E,
+        Html5QrcodeSupportedFormats.CODE_128,
+        Html5QrcodeSupportedFormats.CODE_39,
+        Html5QrcodeSupportedFormats.CODE_93,
+        Html5QrcodeSupportedFormats.ITF,
+        Html5QrcodeSupportedFormats.CODABAR,
+        Html5QrcodeSupportedFormats.QR_CODE,
+      ];
+
+      await ensureBackCameraPreferred(Html5Qrcode);
       if (cancelled) return;
 
       scanner = new Html5QrcodeScanner(
@@ -99,7 +115,7 @@ const BarcodeScannerModal = ({ onScan, onClose }) => {
           fps: 10,
           qrbox: { width: 260, height: 160 },
           aspectRatio: 1.4,
-          formatsToSupport: FORMATS,
+          formatsToSupport: formats,
           supportedScanTypes: [Html5QrcodeScanType.SCAN_TYPE_CAMERA],
           rememberLastUsedCamera: true,
           showTorchButtonIfSupported: true,

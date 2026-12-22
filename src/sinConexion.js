@@ -39,7 +39,11 @@ export const leerVentasPendientes = () => {
 };
 
 const guardarVentas = (ventas) => {
-  localStorage.setItem(CLAVE_VENTAS, JSON.stringify(ventas));
+  try {
+    localStorage.setItem(CLAVE_VENTAS, JSON.stringify(ventas));
+  } catch (e) {
+    console.error('No se pudieron guardar las ventas pendientes en el equipo', e);
+  }
   window.dispatchEvent(new Event(EVENTO_VENTAS));
 };
 
@@ -48,17 +52,30 @@ export const nuevoIdVenta = () =>
     ? window.crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`);
 
-export const encolarVenta = (venta) => guardarVentas([...leerVentasPendientes(), venta]);
+export const encolarVenta = (venta) => {
+  const pendientes = leerVentasPendientes();
+  if (venta?.idCliente && pendientes.some((v) => v.idCliente === venta.idCliente)) {
+    return;
+  }
+  guardarVentas([...pendientes, venta]);
+};
 
 export const descartarVenta = (idCliente) =>
   guardarVentas(leerVentasPendientes().filter(v => v.idCliente !== idCliente));
 
-const cuerpoDeVenta = (venta) => ({
-  idCliente: venta.idCliente,
-  fechaRegistro: venta.fechaRegistro,
-  codMedioPago: venta.codMedioPago,
-  detalles: venta.detalles
-});
+const cuerpoDeVenta = (venta) => {
+  const cuerpo = {
+    idCliente: venta.idCliente,
+    fechaRegistro: venta.fechaRegistro,
+    codMedioPago: venta.codMedioPago,
+    detalles: venta.detalles,
+  };
+  if (venta.codCliente != null) cuerpo.codCliente = venta.codCliente;
+  if (venta.descuento != null && Number(venta.descuento) > 0) {
+    cuerpo.descuento = Number(venta.descuento);
+  }
+  return cuerpo;
+};
 
 let sincronizando = false;
 
@@ -66,19 +83,31 @@ let sincronizando = false;
 // conexión o la sesión venció, corta y se reintenta más tarde. Si el servidor
 // rechaza una venta (p. ej. un producto que ya no existe), la deja marcada con
 // el error para que la persona decida, y sigue con las demás.
-export const sincronizarVentas = async (username) => {
+// Por defecto saltea ventas ya marcadas con error para no spammear en reintentos
+// automáticos; pasar { reintentarConError: true } para forzar su reenvío.
+export const sincronizarVentas = async (username, { reintentarConError = false } = {}) => {
   if (sincronizando || !username) return;
   sincronizando = true;
   try {
-    for (const venta of leerVentasPendientes()) {
-      if (venta.usuario !== username) continue;
+    const idsAProcesar = leerVentasPendientes()
+      .filter((v) => v.usuario === username && (reintentarConError || !v.error))
+      .map((v) => v.idCliente);
+
+    for (const idCliente of idsAProcesar) {
+      // Releer la cola actual por si la venta fue descartada mientras otra estaba en vuelo
+      const venta = leerVentasPendientes().find((v) => v.idCliente === idCliente);
+      if (!venta || venta.usuario !== username) continue;
+      if (!reintentarConError && venta.error) continue;
       try {
         await api.post('/api/registros', cuerpoDeVenta(venta));
-        guardarVentas(leerVentasPendientes().filter(v => v.idCliente !== venta.idCliente));
+        guardarVentas(leerVentasPendientes().filter((v) => v.idCliente !== venta.idCliente));
       } catch (e) {
         if (e.sinConexion || e.status === 401) break;
-        guardarVentas(leerVentasPendientes().map(v =>
-          v.idCliente === venta.idCliente ? { ...v, error: e.message } : v));
+        guardarVentas(
+          leerVentasPendientes().map((v) =>
+            v.idCliente === venta.idCliente ? { ...v, error: e.message } : v
+          )
+        );
       }
     }
   } finally {

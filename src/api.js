@@ -38,6 +38,28 @@ const getHeaders = (isMultipart = false) => {
   return headers;
 };
 
+// Convierte detail de FastAPI (string, array de errores 422 u objeto) en texto legible
+const formatearDetalleError = (detail) => {
+  if (!detail) return '';
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) {
+    return detail
+      .map((item) => {
+        if (typeof item === 'string') return item;
+        if (item && typeof item === 'object') {
+          const campo = Array.isArray(item.loc) ? item.loc[item.loc.length - 1] : null;
+          const msg = item.msg || item.message || '';
+          return campo && msg ? `${campo}: ${msg}` : msg || JSON.stringify(item);
+        }
+        return String(item);
+      })
+      .filter(Boolean)
+      .join('; ');
+  }
+  if (typeof detail === 'object') return detail.msg || detail.message || JSON.stringify(detail);
+  return String(detail);
+};
+
 // Manejo centralizado de respuestas y errores
 const handleResponse = async (response) => {
   if (response.status === 401) {
@@ -54,7 +76,7 @@ const handleResponse = async (response) => {
   const data = await response.json().catch(() => null);
 
   if (!response.ok) {
-    const errorMsg = data?.detail || 'Ha ocurrido un error en la solicitud';
+    const errorMsg = formatearDetalleError(data?.detail) || 'Ha ocurrido un error en la solicitud';
     const error = new Error(errorMsg);
     error.status = response.status;
     // 5xx: el servidor está caído o no puede trabajar (túnel, base, etc.).
