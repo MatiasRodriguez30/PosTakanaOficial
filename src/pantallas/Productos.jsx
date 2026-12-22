@@ -315,9 +315,10 @@ export default function Productos() {
           icono={Percent}
           disabled={soloLectura || productos.length === 0}
           onClick={() => setModalAumento(true)}
+          aria-label={seleccionados.size > 0 ? `Aumento de precios a ${seleccionados.size} productos` : 'Aumento de precios'}
           className="!min-h-[38px] md:!min-h-[44px] !px-2.5 md:!px-3 text-xs sm:text-sm"
         >
-          <span>{seleccionados.size > 0 ? `Aumento (${seleccionados.size})` : 'Aumento'}</span>
+          <span><span className="hidden sm:inline">Aumento</span>{seleccionados.size > 0 && ` (${seleccionados.size})`}</span>
         </Boton>
         <Boton
           variante="secundario"
@@ -325,10 +326,11 @@ export default function Productos() {
           disabled={soloLectura || sinCodigoPresentaciones === 0}
           onClick={() => setModalCompletar(true)}
           title="Cargar códigos de barras faltantes uno por uno"
+          aria-label={`Completar códigos: faltan ${sinCodigoPresentaciones}`}
           className="!min-h-[38px] md:!min-h-[44px] !px-2.5 md:!px-3 text-xs sm:text-sm"
         >
           <span className="hidden lg:inline">Completar códigos</span>
-          <span className="lg:hidden">Códigos</span>
+          <span className="hidden sm:inline lg:hidden">Códigos</span>
           {sinCodigoPresentaciones > 0 && (
             <span className="px-1.5 py-0.5 rounded-full text-xs font-bold bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-100 tabular-nums">
               {sinCodigoPresentaciones}
@@ -342,7 +344,7 @@ export default function Productos() {
           disabled={soloLectura}
           onClick={descargarEtiquetas}
           title="Descargar PDF de etiquetas con códigos internos"
-          className="!min-h-[38px] md:!min-h-[44px] !px-2.5 md:!px-3 text-xs sm:text-sm"
+          className="hidden sm:inline-flex !min-h-[38px] md:!min-h-[44px] !px-2.5 md:!px-3 text-xs sm:text-sm"
         >
           <span className="hidden xl:inline">Etiquetas PDF</span>
           <span className="xl:hidden">PDF</span>

@@ -279,7 +279,7 @@ describe('Productos (C1)', () => {
     renderProductos();
     await screen.findByRole('button', { name: 'Dogui Adulto' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Aumento' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Aumento de precios' }));
     const dialog = screen.getByRole('dialog');
 
     // Antes de previsualizar no aparece el botón Aplicar

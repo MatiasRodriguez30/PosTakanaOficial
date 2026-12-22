@@ -6,9 +6,20 @@ import { formatearPesos } from '../formato';
 const VARIANTES = { primario: 'btn-brand', secundario: 'btn-secondary', peligro: 'btn-danger', cobrar: 'btn-cobrar',
   plano: 'rounded-md text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700' };
 
-export function Boton({ variante = 'secundario', icono: Icono, ocupado, children, className = '', ...resto }) {
+// Si onClick devuelve una promesa, los toques que lleguen mientras dura se ignoran:
+// el doble toque es más rápido que el redibujado y guardaría dos veces.
+export function Boton({ variante = 'secundario', icono: Icono, ocupado, children, className = '', onClick, ...resto }) {
+  const enCurso = useRef(false);
+  const alTocar = onClick && ((e) => {
+    if (enCurso.current) return;
+    const r = onClick(e);
+    if (typeof r?.finally !== 'function') return;
+    enCurso.current = true;
+    const soltar = () => { enCurso.current = false; };
+    r.then(soltar, soltar);
+  });
   return (
-    <button type="button" {...resto} disabled={resto.disabled || ocupado} aria-busy={ocupado || undefined} className={`boton ${VARIANTES[variante]} ${className}`}>
+    <button type="button" {...resto} onClick={alTocar} disabled={resto.disabled || ocupado} aria-busy={ocupado || undefined} className={`boton ${VARIANTES[variante]} ${className}`}>
       {ocupado ? <span className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin" /> : Icono && <Icono size={18} aria-hidden="true" />}
       {children}
     </button>

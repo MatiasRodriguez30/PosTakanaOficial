@@ -7,6 +7,8 @@ import { reproducirBeepEscaneo } from '../../formato';
 import { avisar, Boton, BotonIcono, Campo, Hoja } from '../../ui';
 import { errorDeNumero, ordenarPresentaciones, parsearNumeroEntrada } from './helpers';
 
+const ORDEN = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+
 const crearRenglonVacio = (presentaciones = [], skuInicial = '') => ({
   _uid: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
   codTipoPresentacion: presentaciones[0]?.codTipoPresentacion
@@ -460,7 +462,7 @@ export default function FichaProducto({
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-2 ml-auto">
-                <Boton onClick={pedirCerrar} disabled={guardando}>
+                <Boton onClick={pedirCerrar} disabled={guardando} className="hidden sm:inline-flex">
                   Cancelar
                 </Boton>
                 {!esEdicion && (
@@ -655,7 +657,7 @@ export default function FichaProducto({
                           }`}
                         >
                           <option value="">Elegir…</option>
-                          {presentaciones.map((tp) => (
+                          {[...presentaciones].sort((a, b) => ORDEN.compare(a.nombreTipoPresentacion, b.nombreTipoPresentacion)).map((tp) => (
                             <option key={tp.codTipoPresentacion} value={tp.codTipoPresentacion}>
                               {tp.nombreTipoPresentacion}
                             </option>

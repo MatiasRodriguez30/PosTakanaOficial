@@ -380,10 +380,10 @@ export default function PlanillaProductos({
                   className="w-4 h-4 accent-brand-700 dark:accent-brand-400 dark:[color-scheme:dark] cursor-pointer"
                 />
               </th>
-              <th className="px-3 py-2.5 text-left font-semibold min-w-[14rem]">Producto</th>
-              <th className="px-3 py-2.5 text-left font-semibold w-28">Tamaño</th>
-              <th className="px-3 py-2.5 text-right font-semibold w-36">Precio</th>
-              <th className="px-3 py-2.5 text-left font-semibold w-44">Código</th>
+              <th className="px-3 py-2.5 text-left font-semibold min-w-[10rem]">Producto</th>
+              <th className="px-3 py-2.5 text-left font-semibold w-24">Tamaño</th>
+              <th className="px-3 py-2.5 text-right font-semibold w-32">Precio</th>
+              <th className="px-3 py-2.5 text-left font-semibold w-36 lg:w-44">Código</th>
               {verCostos && (
                 <>
                   <th className="px-3 py-2.5 text-right font-semibold w-32">Costo</th>
