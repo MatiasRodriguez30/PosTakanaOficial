@@ -12,6 +12,7 @@ import { AvisoBusqueda, ordenarPorBusqueda, useBusquedaInteligente } from '../bu
 import { formatearPesos, reproducirBeepEscaneo } from '../formato';
 import { avisar, Boton, BotonIcono, Cargando, Hoja, MensajeError, Vacio } from '../ui';
 import BarraFiltros from '../ui/BarraFiltros';
+import { estaSoloEnOtroLugar } from './stock/helpersLugares';
 import Atajos from './vender/Atajos';
 import Catalogo from './vender/Catalogo';
 import Cobro from './vender/Cobro';
@@ -33,6 +34,19 @@ function useStock(activo, version) {
   return stock;
 }
 
+// Lo que no está en el negocio pero sí en otro lado: id de presentación → "2 en Casa".
+function useEnOtroLado(activo, version) {
+  const [mapa, setMapa] = useState(null);
+  useEffect(() => {
+    if (!activo) { setMapa(null); return undefined; }
+    let vigente = true;
+    api.get('/api/lugares/existencias').then((l) => vigente && setMapa(new Map(l.filter(estaSoloEnOtroLugar).map((e) => [e.idProductoTipoPresentacion,
+      e.lugares.filter((x) => !x.vende && x.cantidad > 0).map((x) => `${String(x.cantidad).replace('.', ',')} en ${x.nombre}`).join(', ')])))).catch(() => {});
+    return () => { vigente = false; };
+  }, [activo, version]);
+  return mapa;
+}
+
 export default function Vender() {
   const { productos, categorias, mediosPago, cargando, refrescar } = useCatalogo();
   const cart = useContext(CartContext);
@@ -48,6 +62,7 @@ export default function Vender() {
   const flechas = useFlechas(lista, campo);
   const consulta = useDeferredValue(texto.trim());
   const stock = useStock(activo('stock'), ventas);
+  const enOtroLado = useEnOtroLado(activo('lugares'), ventas);
 
   const agregar = useCallback((producto, presentacion) => {
     cart.addToCart({ ...producto, selectedPtp: presentacion });
@@ -174,7 +189,7 @@ export default function Vender() {
         <BarraFiltros productos={base} categorias={categorias} valor={filtros} onCambiar={setFiltros} className="shrink-0 px-3 pb-2" />
         <div ref={lista} onKeyDown={alTeclearLista} className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col">
           {inteligente && !hallados.length && <div className="px-4 pt-1"><AvisoBusqueda resultado={inteligente} /></div>}
-          {visibles.length > 0 && <Catalogo productos={visibles} enTicket={enTicket} onAgregar={agregar} stock={stock} tamanos={filtros.tamanos} porKilo={filtros.orden === 'kilo'} />}
+          {visibles.length > 0 && <Catalogo productos={visibles} enTicket={enTicket} onAgregar={agregar} stock={stock} enOtroLado={enOtroLado} tamanos={filtros.tamanos} porKilo={filtros.orden === 'kilo'} />}
           {!visibles.length && (cargando ? <Cargando texto="Trayendo los productos…" />
             : !productos.length ? <div className="p-4"><MensajeError onReintentar={refrescar}>No hay productos para mostrar. Puede ser la conexión.</MensajeError></div>
               : <Vacio icono={SearchX} titulo={consulta && !base.length ? `Nada con “${consulta}”` : 'Nada con esos filtros'} accion={<Boton onClick={() => { setTexto(''); setFiltros(SIN_FILTROS); }}>Ver todos</Boton>} />)}
