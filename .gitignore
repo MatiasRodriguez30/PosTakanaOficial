@@ -6,6 +6,9 @@ dist/
 *.log
 .DS_Store
 .vercel
+test-results/
+playwright-report/
+.e2e-state.json
 # Android (además de android/.gitignore)
 android/build/
 android/.gradle/
