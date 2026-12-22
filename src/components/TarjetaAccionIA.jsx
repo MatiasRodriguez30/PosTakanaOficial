@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Check,
   X,
@@ -29,12 +29,15 @@ export default function TarjetaAccionIA({
   onConfirmada,
   onCancelada,
   onSolicitarEscaneo, // (callbackCodigo) => void
-  onPresentacionCreada,
+  onCatalogoCambio,
+  onEditar, // (borrador) => void: lo que el usuario cambió, para que la IA lo tenga en cuenta
 }) {
   const [nombre, setNombre] = useState(propuesta.nombre || '');
   const [categorias, setCategorias] = useState(() =>
     Array.isArray(propuesta.categorias) ? [...propuesta.categorias] : []
   );
+  const [nuevas, setNuevas] = useState(() => (propuesta.categoriasNuevas || []).map((n) => ({ nombre: n, activa: true })));
+  const [categoriaEscrita, setCategoriaEscrita] = useState(null); // null = cerrado
   const [presentaciones, setPresentaciones] = useState(() =>
     (propuesta.presentaciones || []).map((p, idx) => ({
       _key: `${p.codTipoPresentacion ?? 'n'}-${idx}`,
@@ -48,6 +51,7 @@ export default function TarjetaAccionIA({
       quitar: p.estado === 'quitar',
     }))
   );
+  const categoriasNuevas = nuevas.filter((n) => n.activa).map((n) => n.nombre);
   const [conFoto, setConFoto] = useState(Boolean(propuesta.foto));
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState('');
@@ -60,6 +64,24 @@ export default function TarjetaAccionIA({
   const esCrear = propuesta.tipo === 'crear';
   const esModificar = propuesta.tipo === 'modificar';
   const esBaja = propuesta.tipo === 'baja';
+
+  useEffect(() => {
+    if (estado !== 'pendiente' || propuesta.tipo === 'baja') return;
+    onEditar?.({
+      nombre, categorias, categoriasNuevas, foto: conFoto ? propuesta.foto : null,
+      presentaciones: presentaciones.map((p) => ({ ...p, nombreTipo: presentacionesCatalogo.find((t) => t.codTipoPresentacion === p.codTipoPresentacion)?.nombreTipoPresentacion, precio: Number(String(p.precio).replace(',', '.')) || 0 })),
+    });
+  });
+
+  const agregarCategoria = () => {
+    const escrita = (categoriaEscrita || '').trim().replace(/\s+/g, ' ');
+    setCategoriaEscrita(null);
+    if (!escrita) return;
+    const igual = (a) => a.localeCompare(escrita, 'es', { sensitivity: 'base' }) === 0;
+    const existente = categoriasCatalogo.find((c) => igual(c.nombreCategoria));
+    if (existente) setCategorias((prev) => [...new Set([...prev, existente.codCategoria])]);
+    else setNuevas((prev) => [...prev.filter((n) => !igual(n.nombre)), { nombre: escrita, activa: true }]);
+  };
 
   const buscarTipo = (cod) =>
     presentacionesCatalogo.find((t) => t.codTipoPresentacion === Number(cod));
@@ -189,6 +211,7 @@ export default function TarjetaAccionIA({
         idProducto: esModificar ? propuesta.idProducto : null,
         nombre: nombreLimpio,
         categorias,
+        categoriasNuevas,
         foto: conFoto ? propuesta.foto : null,
         presentaciones: activas.map((p) => ({
           codTipoPresentacion: p.codTipoPresentacion,
@@ -198,9 +221,7 @@ export default function TarjetaAccionIA({
           quitar: false,
         })),
       });
-      if (res.presentacionCreada && onPresentacionCreada) {
-        onPresentacionCreada();
-      }
+      if (res.presentacionCreada || categoriasNuevas.length) onCatalogoCambio?.();
       setProductoGuardado(res.producto || null);
       onConfirmada({ mensaje: res.mensaje, producto: res.producto || null });
     } catch (e) {
@@ -241,7 +262,7 @@ export default function TarjetaAccionIA({
   if (estado === 'cancelada') {
     return (
       <div className="mt-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 px-3 py-2 text-xs text-slate-500 dark:text-slate-400">
-        Acción cancelada. No se modificó ningún dato.
+        {resultado?.mensaje || 'Acción cancelada. No se modificó ningún dato.'}
       </div>
     );
   }
@@ -433,7 +454,6 @@ export default function TarjetaAccionIA({
       </div>
 
       {/* Categorías */}
-      {categoriasCatalogo.length > 0 && (
         <div className="space-y-1">
           <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
             Categorías
@@ -457,9 +477,25 @@ export default function TarjetaAccionIA({
                 </button>
               );
             })}
+            {nuevas.map((n) => (
+              <button key={n.nombre} type="button" disabled={enviando} aria-pressed={n.activa}
+                onClick={() => setNuevas((prev) => prev.map((x) => (x === n ? { ...x, activa: !x.activa } : x)))}
+                className={`px-2 py-1 rounded text-[11px] font-medium border border-dashed transition-colors ${n.activa ? 'bg-brand-700 text-white border-white' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-400 dark:border-slate-500'}`}>
+                {n.nombre} (nueva)
+              </button>
+            ))}
+            {categoriaEscrita === null ? (
+              <button type="button" disabled={enviando} onClick={() => setCategoriaEscrita('')} className="px-2 py-1 rounded text-[11px] font-medium inline-flex items-center gap-1 text-brand-700 dark:text-brand-400 hover:underline">
+                <Plus size={12} /> Nueva categoría
+              </button>
+            ) : (
+              <input autoFocus type="text" maxLength={60} value={categoriaEscrita} aria-label="Nombre de la categoría nueva" placeholder="Nombre y Enter"
+                onChange={(e) => setCategoriaEscrita(e.target.value)} onBlur={agregarCategoria}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); agregarCategoria(); } if (e.key === 'Escape') setCategoriaEscrita(null); }}
+                className="input-base h-8 text-xs w-44" />
+            )}
           </div>
         </div>
-      )}
 
       {/* Presentaciones */}
       <div className="space-y-2">

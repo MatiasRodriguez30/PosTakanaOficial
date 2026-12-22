@@ -18,6 +18,8 @@ export const useCharla = () => useSyncExternalStore(suscribir, () => estado);
 
 export const agregar = (m) => poner({ mensajes: [...estado.mensajes, { id: `${Date.now()}-${Math.random()}`, ...m }] });
 export const cambiar = (id, cambios) => poner({ mensajes: estado.mensajes.map((m) => (m.id === id ? { ...m, ...(typeof cambios === 'function' ? cambios(m) : cambios) } : m)) });
+// Sin avisar a la pantalla: la tarjeta ya muestra lo que se escribió.
+export const guardarBorrador = (id, n, borrador) => { const p = estado.mensajes.find((m) => m.id === id)?.propuestas?.[n]; if (p) p.borrador = borrador; };
 export const setPedido = (pedido) => poner({ pedido });
 export const hayPedido = () => Boolean(estado.pedido);
 export const empezarDeNuevo = () => {
@@ -26,6 +28,19 @@ export const empezarDeNuevo = () => {
   poner(nueva());
 };
 window.addEventListener('auth-expired', empezarDeNuevo);
+
+// Lo que se le cuenta a la IA de las tarjetas sin confirmar, con lo que el usuario ya les cambió.
+// De una ficha va sólo lo que se propuso: los datos guardados de un cliente no salen de acá.
+const MAX_TARJETAS = 8;
+export function tarjetasPendientes(mensajes) {
+  const lista = mensajes.flatMap((m) => (m.propuestas || []).map((p, n) => ({ idMensaje: m.id, n, p }))).filter((x) => x.p.estado === 'pendiente').slice(-MAX_TARJETAS);
+  return lista.map(({ idMensaje, n, p }) => {
+    const d = { ...p.datos, ...p.borrador };
+    if (d.tipo === 'ficha') return { idMensaje, n, resumen: { tipo: d.tipo, entidad: d.entidad, op: d.op, id: d.id, nombre: d.nombre, datos: Object.fromEntries((d.campos || []).filter((c) => c.valor !== c.antes && c.valor !== '').map((c) => [c.clave, c.valor])) } };
+    const { tipo, idProducto, nombre, categorias, categoriasNuevas, presentaciones, foto, fotoCreada } = d;
+    return { idMensaje, n, resumen: { tipo, idProducto, nombre, categorias, categoriasNuevas, foto, fotoCreada, presentaciones: (presentaciones || []).map(({ codTipoPresentacion, nombreTipo, nombreTipoNuevo, precio, sku, quitar, estado: e }) => ({ codTipoPresentacion, nombreTipo, nombreTipoNuevo, precio, sku, quitar: quitar ?? e === 'quitar' })) } };
+  });
+}
 
 const dormir = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
@@ -40,6 +55,7 @@ export async function cancelar() {
 export async function mandar({ texto, archivos = [], esVoz = false, esfuerzo, con, repetir = false }) {
   if (estado.pedido?.mandando) return;
   const historial = estado.mensajes.filter((m) => !m.error && m.texto?.trim()).slice(-4).map((m) => ({ rol: m.rol, texto: m.texto.trim().slice(0, 500) }));
+  const tarjetas = tarjetasPendientes(estado.mensajes);
   if (!repetir) agregar({ rol: 'user', texto, archivos, esVoz });
   const pedido = { mandando: true, paso: archivos.length ? 'Subiendo los archivos…' : 'Pensando…' };
   const charla = estado.id;
@@ -50,6 +66,8 @@ export async function mandar({ texto, archivos = [], esVoz = false, esfuerzo, co
     fd.append('texto', texto); fd.append('charla', charla); fd.append('historial', JSON.stringify(historial));
     if (esfuerzo) fd.append('esfuerzo', esfuerzo);
     if (con) fd.append('con', con);
+    const resumen = JSON.stringify(tarjetas.map((t) => t.resumen));
+    fd.append('tarjetas', resumen.length <= 20000 ? resumen : '[]');
     for (const a of archivos) fd.append('archivos', a.file.type.startsWith('image/') ? await achicarImagenEnCliente(a.file, 1600) : a.file, a.nombre);
     const { id: nro } = await api.upload('/api/ai/charla', fd, false, 180000);
     if (!sigue()) { api.delete(`/api/ai/charla/${nro}`).catch(() => {}); return; }
@@ -69,7 +87,17 @@ export async function mandar({ texto, archivos = [], esVoz = false, esfuerzo, co
       if (d.estado === 'error') throw new Error(d.error);
       if (d.estado === 'listo') {
         const r = d.respuesta;
-        const propuestas = (r.propuestas || (r.propuesta ? [r.propuesta] : [])).map((p) => ({ datos: p, estado: 'pendiente', resultado: null }));
+        const propuestas = (r.propuestas || (r.propuesta ? [r.propuesta] : [])).map((p) => {
+          const vieja = p.reemplaza && tarjetas[p.reemplaza - 1];
+          const antes = vieja && estado.mensajes.find((m) => m.id === vieja.idMensaje)?.propuestas[vieja.n];
+          if (antes?.estado === 'confirmada' && (p.tipo === 'crear' || p.op === 'crear')) {
+            return { datos: p, estado: 'cancelada', resultado: { mensaje: `Ya habías confirmado «${p.nombre}» mientras tanto: no se crea otra vez. Pedime el cambio de nuevo.` } };
+          }
+          if (antes?.estado === 'pendiente') {
+            cambiar(vieja.idMensaje, (m) => ({ propuestas: m.propuestas.map((x, i) => (i === vieja.n ? { ...x, estado: 'cancelada', resultado: { mensaje: 'Reemplazada por la tarjeta de más abajo.' } } : x)) }));
+          }
+          return { datos: p, estado: 'pendiente', resultado: null };
+        });
         agregar({ rol: 'ia', texto: r.respuesta, sql: r.sql || null, productos: r.productos || [], imagenes: r.imagenes || [], propuestas });
         break;
       }

@@ -75,6 +75,50 @@ test('asistente: pega una foto, sube un PDF, se va a Vender, vuelve y crea el pr
   await expect(page.getByText('¿Qué necesitás?')).toBeVisible();
 });
 
+test('asistente: cambia una tarjeta sin confirmar con una categoría nueva, y hace una ficha', async ({ page }) => {
+  const kilo = (await apiAdmin('/api/presentaciones')).find((t) => t.nombreTipoPresentacion === '15kg').codTipoPresentacion;
+  const marca = `Zzz ${Date.now()}`;
+  const base = { tipo: 'crear', nombre: `${marca} conservadora`, categorias: [], categoriasNuevas: [], presentaciones: [{ codTipoPresentacion: kilo, nombreTipo: '15kg', precio: 100, precioAnterior: null, sku: null, estado: 'nueva' }] };
+  const lista = (...propuestas) => ({ estado: 'listo', respuesta: { accion: 'crear', respuesta: 'Revisá.', propuestas } });
+  const mandados = await simular(page, [lista(base), lista({ ...base, categoriasNuevas: [`${marca} A`], reemplaza: 1, presentaciones: [{ ...base.presentaciones[0], precio: 60000 }] }),
+    lista({ tipo: 'ficha', entidad: 'categoria', titulo: 'categoría', op: 'crear', id: null, nombre: `${marca} C`, campos: [{ clave: 'nombreCategoria', etiqueta: 'Nombre', tipo: 'texto', obligatorio: true, valor: `${marca} C`, antes: null }], aviso: null, metodo: 'POST', ruta: '/api/categorias' })]);
+  await iniciarSesionUI(page);
+  await irAPantalla(page, 'asistente');
+  const pedir = async (t) => { await page.getByLabel('Mensaje para el asistente').fill(t); await page.getByRole('button', { name: 'Enviar' }).click(); };
+  await pedir('creá esto');
+  await page.getByLabel('Precio').fill('60000');
+  await pedir('armá una categoría y dásela');
+  await expect(page.getByText('Reemplazada por la tarjeta de más abajo.')).toBeVisible();
+  expect(mandados[1]).toContain('"precio":60000');
+  await expect(page.getByRole('button', { name: 'Confirmar y crear' })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Nueva categoría' }).click();
+  await page.getByLabel('Nombre de la categoría nueva').fill(`${marca} B`);
+  await page.getByLabel('Nombre de la categoría nueva').press('Enter');
+  await expect(page.getByRole('button', { name: `${marca} B (nueva)` })).toHaveAttribute('aria-pressed', 'true');
+  await auditar(page, 'categoría nueva');
+  try {
+    await page.getByRole('button', { name: 'Confirmar y crear' }).click();
+    await expect(page.getByText(/creado correctamente/)).toBeVisible();
+    const p = (await apiAdmin('/api/productos')).find((x) => x.nombre === base.nombre);
+    expect(p.categorias_asociadas.map((c) => c.categoria.nombreCategoria).sort()).toEqual([`${marca} A`, `${marca} B`]);
+    expect(p.presentaciones[0].precio).toBe(60000);
+    await pedir('creá la categoría C');
+    const ficha = page.getByRole('region', { name: 'Crear categoría' });
+    await ficha.getByLabel('Nombre').fill('');
+    await ficha.getByRole('button', { name: 'Confirmar y crear' }).click();
+    await expect(ficha.getByRole('alert')).toHaveText(/Falta completar: Nombre/);
+    await auditar(page, 'ficha');
+    await ficha.getByLabel('Nombre').fill(`${marca} D`);
+    await ficha.getByRole('button', { name: 'Confirmar y crear' }).click();
+    await expect(page.getByText(`Categoría «${marca} D»: alta hecha.`)).toBeVisible();
+  } finally {
+    for (const p of (await apiAdmin('/api/productos')).filter((x) => x.nombre.startsWith(marca))) await apiAdmin(`/api/productos/${p.id}`, { method: 'DELETE' });
+    const cats = (await apiAdmin('/api/categorias')).filter((c) => c.nombreCategoria.startsWith(marca));
+    for (const c of cats) await apiAdmin(`/api/categorias/${c.codCategoria}`, { method: 'DELETE' });
+    expect(cats).toHaveLength(3);
+  }
+});
+
 test('asistente: si agy falla avisa y ofrece Gemini; frenar deja seguir', async ({ page }) => {
   const mandados = await simular(page, [{ estado: 'error', error: 'Antigravity llegó al límite de uso de tu cuenta' }, { paso: 'Pensando…' }]);
   await iniciarSesionUI(page);

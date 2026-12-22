@@ -1,19 +1,21 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Code2, FileText, Loader2, Mic, SquarePen } from 'lucide-react';
 import { api, getApiUrl } from '../api';
-import { agregar, cambiar, cancelar, empezarDeNuevo, hayPedido, mandar, setPedido, useCharla } from '../charla';
+import { agregar, cambiar, cancelar, empezarDeNuevo, guardarBorrador, hayPedido, mandar, setPedido, useCharla } from '../charla';
 import { reproducirBeepEscaneo } from '../formato';
 import { escanear } from '../escaner';
 import { Boton } from '../ui';
 import Redactor from './asistente/Redactor';
 import ImagenAmpliable from './asistente/ImagenAmpliable';
 import TarjetaAccionIA from './TarjetaAccionIA';
+import TarjetaFichaIA from './TarjetaFichaIA';
 import TarjetaProductoIA from './TarjetaProductoIA';
 
 const SUGERENCIAS = [
   '¿Cuánto vendí hoy?',
   '¿Cuáles son los 5 productos más vendidos?',
   'Creá Sabrositos perro de 1 kg y de 20 kg',
+  'Creá la categoría Conservadoras',
 ];
 // La IA a veces marca negritas con **: el resto se muestra tal cual, nunca como HTML.
 const conNegritas = (t) => (t || '').split(/\*\*([^*\n]+)\*\*/).map((x, i) => (i % 2 ? <strong key={i}>{x}</strong> : x));
@@ -51,23 +53,16 @@ export default function ConsultaIA() {
   const scrollRef = useRef(null);
   const loading = Boolean(pedido);
 
-  const cargarPresentaciones = useCallback(async () => {
-    try {
-      const pres = await api.get('/api/presentaciones');
-      setPresentaciones(Array.isArray(pres) ? pres : []);
-    } catch {
-      // Se ignora si falla al cargar inicialmente; se reintenta al usar.
-    }
+  const cargarCatalogos = useCallback(() => {
+    // Si falla se sigue con lo que había; se reintenta después de cada cambio.
+    api.get('/api/presentaciones').then((pres) => setPresentaciones(Array.isArray(pres) ? pres : [])).catch(() => {});
+    api.get('/api/categorias').then((cats) => setCategorias(Array.isArray(cats) ? cats : [])).catch(() => {});
   }, []);
 
   useEffect(() => {
-    api
-      .get('/api/categorias')
-      .then((cats) => setCategorias(Array.isArray(cats) ? cats : []))
-      .catch(() => {});
-    cargarPresentaciones();
+    cargarCatalogos();
     api.get('/api/ia').then(setIa).catch(() => {});
-  }, [cargarPresentaciones]);
+  }, [cargarCatalogos]);
 
   useEffect(() => {
     scrollRef.current?.scrollIntoView?.({ block: 'end' });
@@ -289,8 +284,8 @@ export default function ConsultaIA() {
                 />
               ))}
               {m.propuestas?.length > 1 && <p className="font-semibold">{m.propuestas.length} cambios para revisar, {m.propuestas.filter((p) => p.estado === 'pendiente').length} sin confirmar</p>}
-              {m.propuestas?.map((p, n) => (
-                <TarjetaAccionIA
+              {m.propuestas?.map((p, n) => { const Tarjeta = p.datos.tipo === 'ficha' ? TarjetaFichaIA : TarjetaAccionIA; return (
+                <Tarjeta
                   key={n}
                   propuesta={p.datos}
                   estado={p.estado}
@@ -300,9 +295,10 @@ export default function ConsultaIA() {
                   onConfirmada={(resultado) => cambiarPropuesta(m.id, n, { estado: 'confirmada', resultado })}
                   onCancelada={() => cambiarPropuesta(m.id, n, { estado: 'cancelada' })}
                   onSolicitarEscaneo={solicitarEscaneo}
-                  onPresentacionCreada={cargarPresentaciones}
+                  onCatalogoCambio={cargarCatalogos}
+                  onEditar={(b) => guardarBorrador(m.id, n, b)}
                 />
-              ))}
+              ); })}
               {m.sql && (
                 <details className="pt-2 border-t border-slate-200 dark:border-slate-700">
                   <summary className="min-h-[44px] inline-flex items-center gap-1.5 text-sm cursor-pointer text-slate-600 dark:text-slate-400"><Code2 size={14} /> Ver la consulta que hizo</summary>
