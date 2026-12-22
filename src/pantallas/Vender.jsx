@@ -120,6 +120,7 @@ export default function Vender() {
 
   // + y − sobre un precio: de a una unidad, sin pasar por el ticket.
   const alTeclearLista = (e) => {
+    if (e.key === 'Enter' && e.repeat) { e.preventDefault(); return; } // apretado de más no agrega diez
     if (e.key === '+' || e.key === '-') {
       const id = Number(e.target.closest?.('[data-flecha]')?.dataset.flecha);
       const item = cart.cartItems.find((i) => i.selectedPtp?.id === id);

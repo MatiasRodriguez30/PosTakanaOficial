@@ -60,3 +60,24 @@ test('etiquetas: elegir producto, páginas y bajar el PDF', async ({ page }) => 
   expect(descarga.suggestedFilename()).toBe('etiquetas.pdf');
   await expect(page.locator('dialog[open]')).toHaveCount(0);
 });
+
+// La segunda venta abría la ventana con el foco en la X: el Enter cerraba en vez de cobrar.
+test('dos ventas seguidas con F9 y Enter, y Enter apretado no saltea el resultado', async ({ page }, info) => {
+  test.skip(info.project.name !== 'pc', 'los atajos son para la PC');
+  await iniciarSesionUI(page);
+  const buscador = page.getByLabel('Buscar producto por nombre, tamaño o código');
+  const dialogo = page.locator('dialog[open]');
+  for (let venta = 1; venta <= 3; venta += 1) {
+    await expect(buscador).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(tarjetas(page).first()).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('F9');
+    await expect(dialogo.getByRole('button', { name: /^Cobrar/ })).toBeFocused();
+    for (let i = 0; i < 25; i += 1) { await page.keyboard.down('Enter'); await page.waitForTimeout(30); }
+    await page.keyboard.up('Enter');
+    await expect(dialogo.getByText(/^Venta \d+ cobrada$/)).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(dialogo).toHaveCount(0);
+  }
+});

@@ -86,6 +86,7 @@ export function Hoja({ abierta, onCerrar, titulo, children, pie, ancho = '34rem'
   const pedirCierre = () => { if (!bloqueada) cerrar.current?.(); };
   return (
     <dialog ref={ref} aria-labelledby={idTitulo} style={{ '--ancho': ancho }} className={`hoja ${costado ? 'costado' : ''}`}
+      onKeyDown={(e) => { if (e.key === 'Enter' && e.repeat && e.target.closest?.('button')) e.preventDefault(); }} // Enter apretado no aprieta también el botón que aparece después
       onCancel={(e) => { e.preventDefault(); pedirCierre(); }} onMouseDown={(e) => { if (e.target === ref.current) pedirCierre(); }}>
       <header className="flex items-center justify-between gap-3 pl-5 pr-2 py-2 border-b border-slate-200 dark:border-slate-700 shrink-0">
         <h2 id={idTitulo} className="text-lg font-bold truncate">{titulo}</h2>

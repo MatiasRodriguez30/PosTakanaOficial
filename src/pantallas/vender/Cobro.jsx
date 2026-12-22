@@ -67,7 +67,13 @@ function Cobrada({ hecha, onNueva }) {
   );
 }
 
-export default function Cobro({ abierta, onCerrar, mediosPago, onCobrada }) {
+// Se monta de nuevo en cada cobro: si quedara algo de la venta anterior, la ventana
+// abriría mostrando aquel resultado y el foco no caería en Cobrar.
+export default function Cobro({ abierta, ...resto }) {
+  return abierta ? <VentanaCobro {...resto} /> : null;
+}
+
+function VentanaCobro({ onCerrar, mediosPago, onCobrada }) {
   const cart = useContext(CartContext);
   const { user } = useContext(AuthContext);
   const { activo } = useModulos();
@@ -79,11 +85,6 @@ export default function Cobro({ abierta, onCerrar, mediosPago, onCobrada }) {
   const [hecha, setHecha] = useState(null);
   const mandando = useRef(false); // frena el doble toque antes de que React redibuje
 
-  useEffect(() => {
-    if (!abierta) return;
-    setCodMedio(null); setRecibido(0); setError(''); setHecha(null);
-  }, [abierta]);
-
   const medio = mediosPago.find((m) => m.codMedioPago === codMedio);
   const efectivo = !!medio && (medio.esEfectivo ?? /efectivo/i.test(medio.nombreMedioPago));
   const vuelto = efectivo && recibido ? Math.round((recibido - cart.total) * 100) / 100 : 0;
@@ -92,7 +93,7 @@ export default function Cobro({ abierta, onCerrar, mediosPago, onCobrada }) {
   // 1, 2, 3 = cómo paga. Se espera un instante: un lector manda muchos números seguidos y no tiene que cambiar nada.
   const espera = useRef(null);
   useEffect(() => {
-    if (!abierta || hecha) return undefined;
+    if (hecha) return undefined;
     const tecla = (e) => {
       clearTimeout(espera.current);
       if (e.target.closest?.('input, textarea, select') || e.ctrlKey || e.altKey || e.metaKey) return;
@@ -101,7 +102,7 @@ export default function Cobro({ abierta, onCerrar, mediosPago, onCobrada }) {
     };
     window.addEventListener('keydown', tecla);
     return () => { clearTimeout(espera.current); window.removeEventListener('keydown', tecla); };
-  }, [abierta, hecha, mediosPago]);
+  }, [hecha, mediosPago]);
 
   const confirmar = async () => {
     if (mandando.current || !medio || vuelto < 0) return;
@@ -128,7 +129,7 @@ export default function Cobro({ abierta, onCerrar, mediosPago, onCobrada }) {
   };
 
   return (
-    <Hoja abierta={abierta} onCerrar={onCerrar} titulo={hecha ? 'Listo' : 'Cobrar'} bloqueada={enviando}
+    <Hoja abierta onCerrar={onCerrar} titulo={hecha ? 'Listo' : 'Cobrar'} bloqueada={enviando}
       pie={!hecha && <Boton type="submit" form="cobro" variante="cobrar" data-foco ocupado={enviando} disabled={!medio || vuelto < 0 || !cart.cartItems.length} className="w-full !min-h-[60px] !text-xl">Cobrar {formatearPesos(cart.total)}</Boton>}>
       {hecha ? <Cobrada hecha={hecha} onNueva={onCerrar} /> : (
         <form id="cobro" onSubmit={(e) => { e.preventDefault(); confirmar(); }} className="space-y-5">
