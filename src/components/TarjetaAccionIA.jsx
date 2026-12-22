@@ -22,6 +22,7 @@ const NUEVO_VALOR_PREFIX = '__nuevo__:';
 
 export default function TarjetaAccionIA({
   propuesta,
+  borrador, // lo que ya se había editado en esta tarjeta, si se fue y volvió
   estado, // 'pendiente' | 'confirmada' | 'cancelada'
   resultado, // { mensaje, producto }
   categoriasCatalogo,
@@ -32,14 +33,15 @@ export default function TarjetaAccionIA({
   onCatalogoCambio,
   onEditar, // (borrador) => void: lo que el usuario cambió, para que la IA lo tenga en cuenta
 }) {
-  const [nombre, setNombre] = useState(propuesta.nombre || '');
+  const inicial = { ...propuesta, ...borrador };
+  const [nombre, setNombre] = useState(inicial.nombre || '');
   const [categorias, setCategorias] = useState(() =>
-    Array.isArray(propuesta.categorias) ? [...propuesta.categorias] : []
+    Array.isArray(inicial.categorias) ? [...inicial.categorias] : []
   );
-  const [nuevas, setNuevas] = useState(() => (propuesta.categoriasNuevas || []).map((n) => ({ nombre: n, activa: true })));
+  const [nuevas, setNuevas] = useState(() => (inicial.categoriasNuevas || []).map((n) => ({ nombre: n, activa: true })));
   const [categoriaEscrita, setCategoriaEscrita] = useState(null); // null = cerrado
   const [presentaciones, setPresentaciones] = useState(() =>
-    (propuesta.presentaciones || []).map((p, idx) => ({
+    (inicial.presentaciones || []).map((p, idx) => ({
       _key: `${p.codTipoPresentacion ?? 'n'}-${idx}`,
       codTipoPresentacion: p.codTipoPresentacion ?? null,
       nombreTipoNuevo: p.nombreTipoNuevo ?? null,
@@ -48,11 +50,11 @@ export default function TarjetaAccionIA({
       precioAnterior: p.precioAnterior ?? null,
       sku: p.sku || '',
       estado: p.estado || 'nueva',
-      quitar: p.estado === 'quitar',
+      quitar: p.quitar ?? p.estado === 'quitar',
     }))
   );
   const categoriasNuevas = nuevas.filter((n) => n.activa).map((n) => n.nombre);
-  const [conFoto, setConFoto] = useState(Boolean(propuesta.foto));
+  const [conFoto, setConFoto] = useState(Boolean(inicial.foto));
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState('');
 
@@ -163,6 +165,7 @@ export default function TarjetaAccionIA({
           tipo: 'baja',
           idProducto: propuesta.idProducto,
         });
+        onCatalogoCambio?.();
         onConfirmada({ mensaje: res.mensaje, producto: null });
       } catch (e) {
         setError(e.message || 'No se pudo dar de baja el producto.');
@@ -221,7 +224,7 @@ export default function TarjetaAccionIA({
           quitar: false,
         })),
       });
-      if (res.presentacionCreada || categoriasNuevas.length) onCatalogoCambio?.();
+      onCatalogoCambio?.();
       setProductoGuardado(res.producto || null);
       onConfirmada({ mensaje: res.mensaje, producto: res.producto || null });
     } catch (e) {
@@ -242,6 +245,7 @@ export default function TarjetaAccionIA({
         { sku: limpio }
       );
       reproducirBeepEscaneo(true);
+      onCatalogoCambio?.();
       setProductoGuardado((prev) => {
         if (!prev) return prev;
         return {

@@ -119,6 +119,102 @@ test('asistente: cambia una tarjeta sin confirmar con una categoría nueva, y ha
   }
 });
 
+test('lo que se confirma en el asistente o se crea en Ajustes se ve en Productos sin recargar', async ({ page }) => {
+  const kilo = (await apiAdmin('/api/presentaciones')).find((t) => t.nombreTipoPresentacion === '15kg').codTipoPresentacion;
+  const marca = `Zzz ${Date.now()}`;
+  const pres = (precio, precioAnterior, estado) => [{ codTipoPresentacion: kilo, nombreTipo: '15kg', precio, precioAnterior, sku: null, estado }];
+  const respuestas = [{ estado: 'listo', respuesta: { accion: 'crear', respuesta: 'Revisá.', propuestas: [{ tipo: 'crear', nombre: marca, categorias: [], categoriasNuevas: [], presentaciones: pres(100, null, 'nueva') }] } }, {}];
+  await simular(page, respuestas);
+  await iniciarSesionUI(page);
+  const buscar = async () => { await irAPantalla(page, 'productos'); const b = page.getByRole('searchbox').or(page.getByPlaceholder(/Buscar/)).first(); await b.fill(marca); };
+  let cat;
+  try {
+    await buscar();
+    await expect(page.getByText(marca, { exact: true })).toHaveCount(0);
+    const pedir = async (t, boton) => { await irAPantalla(page, 'asistente'); await page.getByLabel('Mensaje para el asistente').fill(t); await page.getByRole('button', { name: 'Enviar' }).click(); await page.getByRole('button', { name: boton }).click(); await expect(page.getByText(/correctamente/).last()).toBeVisible(); };
+    await pedir('creá', 'Confirmar y crear');
+    await buscar();
+    await expect(page.getByText(marca, { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    const { id } = (await apiAdmin('/api/productos')).find((x) => x.nombre === marca);
+    respuestas[0] = { estado: 'listo', respuesta: { accion: 'modificar', respuesta: 'Revisá.', propuestas: [{ tipo: 'modificar', idProducto: id, nombre: marca, nombreAnterior: marca, categorias: [], categoriasAnteriores: [], categoriasNuevas: [], presentaciones: pres(77123, 100, 'modificada') }] } };
+    await pedir('cambiá el precio', 'Confirmar cambios');
+    await buscar();
+    await expect(page.getByText(/77\.123/).filter({ visible: true }).first()).toBeVisible();
+    // Ajustes usa las rutas de siempre: después de guardar pide el catálogo de nuevo
+    const pedidos = [];
+    page.on('request', (r) => { if (r.method() === 'GET' && r.url().endsWith('/api/productos')) pedidos.push(r.url()); });
+    await irAPantalla(page, 'ajustes');
+    await page.getByRole('tab', { name: /Categor|Catálogo/ }).first().click();
+    await page.getByRole('button', { name: /Nueva|Agregar/ }).first().click();
+    await page.getByRole('dialog').or(page.locator('form')).last().getByRole('textbox').first().fill(`${marca} cat`);
+    await page.getByRole('button', { name: /Guardar|Crear/ }).last().click();
+    await expect.poll(async () => { cat = (await apiAdmin('/api/categorias')).find((c) => c.nombreCategoria === `${marca} cat`); return Boolean(cat); }).toBe(true);
+    await expect.poll(() => pedidos.length).toBeGreaterThan(0);
+  } finally {
+    for (const p of (await apiAdmin('/api/productos')).filter((x) => x.nombre === marca)) await apiAdmin(`/api/productos/${p.id}`, { method: 'DELETE' });
+    if (cat) await apiAdmin(`/api/categorias/${cat.codCategoria}`, { method: 'DELETE' });
+  }
+});
+
+test('la charla sobrevive a recargar, con fotos, ediciones y pedidos en marcha, y se borra al cerrar sesión', async ({ page }) => {
+  const kilo = (await apiAdmin('/api/presentaciones')).find((t) => t.nombreTipoPresentacion === '15kg').codTipoPresentacion;
+  const pres = [{ codTipoPresentacion: kilo, nombreTipo: '15kg', precio: 100, precioAnterior: null, sku: null, estado: 'nueva' }];
+  const respuestas = [{ estado: 'listo', respuesta: { accion: 'crear', respuesta: 'Revisá la primera.', propuestas: [{ tipo: 'crear', nombre: 'Zzz Recarga', categorias: [], categoriasNuevas: [], presentaciones: pres }] } }];
+  const mandados = await simular(page, respuestas);
+  await iniciarSesionUI(page);
+  await irAPantalla(page, 'asistente');
+  const texto = page.getByLabel('Mensaje para el asistente');
+  const recargar = async () => { await page.waitForTimeout(400); await page.reload({ waitUntil: 'networkidle' }); };
+  await texto.evaluate(async (el) => {
+    const cv = Object.assign(document.createElement('canvas'), { width: 300, height: 200 }); cv.getContext('2d').fillRect(20, 20, 90, 90);
+    const d = new DataTransfer(); d.items.add(new File([await new Promise((r) => { cv.toBlob(r); })], 'bolsa.png', { type: 'image/png' }));
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }));
+  });
+  await texto.fill('creá esto'); await texto.press('Enter');
+  await expect(page.getByText('Revisá la primera.')).toBeVisible();
+  const ancho = () => page.getByRole('list', { name: 'Archivos mandados' }).locator('img').evaluate((i) => i.naturalWidth);
+  await expect.poll(ancho, 'antes de recargar').toBeGreaterThan(0);
+  await page.getByLabel('Precio').fill('60000');
+  await page.getByRole('button', { name: 'Nueva categoría' }).click();
+  await page.getByLabel('Nombre de la categoría nueva').fill('Zzz Cat'); await page.getByLabel('Nombre de la categoría nueva').press('Enter');
+  await recargar();
+  await expect(page.getByText('creá esto')).toBeVisible();
+  await expect(page.getByLabel('Precio')).toHaveValue('60000');
+  await expect(page.getByRole('button', { name: 'Zzz Cat (nueva)' })).toBeVisible();
+  await expect.poll(ancho, 'después de recargar').toBeGreaterThan(0);
+
+  // Recarga con un pedido en marcha: no se manda otra vez, se sigue esperando y reemplaza la tarjeta
+  respuestas[0] = { paso: 'Mirando lo que mandaste…' };
+  await texto.fill('cambiale el nombre'); await texto.press('Enter');
+  await expect(page.getByText('Mirando lo que mandaste…')).toBeVisible();
+  await recargar();
+  await expect(page.getByText('Mirando lo que mandaste…')).toBeVisible();
+  respuestas[0] = { estado: 'listo', respuesta: { accion: 'crear', respuesta: 'Revisá la segunda.', propuestas: [{ tipo: 'crear', nombre: 'Zzz Otro', categorias: [], categoriasNuevas: [], presentaciones: pres, reemplaza: 1 }] } };
+  await expect(page.getByText('Revisá la segunda.')).toHaveCount(1);
+  await expect(page.getByText('Reemplazada por la tarjeta de más abajo.')).toBeVisible();
+  expect(mandados).toHaveLength(2);
+  await page.getByRole('button', { name: 'Cancelar' }).click();
+  await recargar();
+  await expect(page.getByText('Revisá la segunda.')).toHaveCount(1);
+  await expect(page.getByText(/Acción cancelada/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Confirmar y crear' })).toHaveCount(0);
+
+  // Otra persona no la ve; cerrar sesión la borra
+  const guardada = () => page.evaluate(() => new Promise((ok) => { const r = indexedDB.open('takana-asistente', 1); r.onsuccess = () => { const q = r.result.transaction('charlas').objectStore('charlas').get('charla'); q.onsuccess = () => { r.result.close(); ok(q.result ? q.result.usuario : null); }; }; }));
+  expect(await guardada()).toBe('e2e-admin');
+  if (!(await page.getByRole('button', { name: 'Cerrar sesión' }).first().isVisible())) await page.getByRole('button', { name: 'Más' }).click();
+  await page.getByRole('button', { name: 'Cerrar sesión' }).filter({ visible: true }).first().click();
+  await expect.poll(guardada).toBe(null);
+  await iniciarSesionUI(page);
+  await irAPantalla(page, 'asistente');
+  await expect(page.getByText('¿Qué necesitás?')).toBeVisible();
+  await texto.fill('hola'); await texto.press('Enter');
+  await expect(page.getByText('Revisá la segunda.')).toBeVisible();
+  await page.getByRole('button', { name: 'Charla nueva' }).click();
+  await recargar();
+  await expect(page.getByText('¿Qué necesitás?')).toBeVisible();
+});
+
 test('asistente: si agy falla avisa y ofrece Gemini; frenar deja seguir', async ({ page }) => {
   const mandados = await simular(page, [{ estado: 'error', error: 'Antigravity llegó al límite de uso de tu cuenta' }, { paso: 'Pensando…' }]);
   await iniciarSesionUI(page);

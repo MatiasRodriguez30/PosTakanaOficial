@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../api';
+import { refrescarCatalogo } from '../catalogo';
 import { Tag, Plus, Edit2, Trash2, X, Check, Layers, CreditCard } from 'lucide-react';
 
 function CrudSection({
@@ -183,6 +184,7 @@ export default function Catalogos() {
     try {
       await api.delete(`/api/categorias/${cat.codCategoria}`);
       await fetchCategorias();
+      refrescarCatalogo({ trasCambio: true }); // Vender, Precios y Productos comparten esta lista
     } catch (e) {
       alert(e.message);
     }
@@ -203,6 +205,7 @@ export default function Catalogos() {
       }
       setShowCatModal(false);
       await fetchCategorias();
+      refrescarCatalogo({ trasCambio: true }); // Vender, Precios y Productos comparten esta lista
     } catch (e) {
       setCatError(e.message);
     } finally {
@@ -238,6 +241,7 @@ export default function Catalogos() {
     try {
       await api.delete(`/api/presentaciones/${p.codTipoPresentacion}`);
       await fetchPresentaciones();
+      refrescarCatalogo({ trasCambio: true }); // Vender, Precios y Productos comparten esta lista
     } catch (e) {
       alert(e.message);
     }
@@ -264,6 +268,7 @@ export default function Catalogos() {
       }
       setShowPresModal(false);
       await fetchPresentaciones();
+      refrescarCatalogo({ trasCambio: true }); // Vender, Precios y Productos comparten esta lista
     } catch (e) {
       setPresError(e.message);
     } finally {
@@ -299,6 +304,7 @@ export default function Catalogos() {
     try {
       await api.delete(`/api/medios-pago/${mp.codMedioPago}`);
       await fetchMediosPago();
+      refrescarCatalogo({ trasCambio: true }); // Vender, Precios y Productos comparten esta lista
     } catch (e) {
       alert(e.message);
     }
@@ -325,6 +331,7 @@ export default function Catalogos() {
       }
       setShowMPModal(false);
       await fetchMediosPago();
+      refrescarCatalogo({ trasCambio: true }); // Vender, Precios y Productos comparten esta lista
     } catch (e) {
       setMpError(e.message);
     } finally {

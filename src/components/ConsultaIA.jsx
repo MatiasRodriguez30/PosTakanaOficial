@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Code2, FileText, Loader2, Mic, SquarePen } from 'lucide-react';
 import { api, getApiUrl } from '../api';
-import { agregar, cambiar, cancelar, empezarDeNuevo, guardarBorrador, hayPedido, mandar, setPedido, useCharla } from '../charla';
+import { useCatalogo } from '../catalogo';
+import { agregar, cambiar, cancelar, empezarDeNuevo, guardarBorrador, hayPedido, mandar, restaurar, setPedido, useCharla } from '../charla';
 import { reproducirBeepEscaneo } from '../formato';
 import { escanear } from '../escaner';
 import { Boton } from '../ui';
@@ -38,8 +39,9 @@ export default function ConsultaIA() {
   const [ia, setIa] = useState(null);
   const [esfuerzo, setEsfuerzo] = useState(leerEsfuerzo);
 
-  const [categorias, setCategorias] = useState([]);
-  const [presentaciones, setPresentaciones] = useState([]);
+  // El mismo catálogo que usan Vender, Precios y Productos: lo que se confirma acá se ve allá.
+  const { categorias, presentaciones, refrescar } = useCatalogo();
+  const alCambiarCatalogo = () => refrescar({ trasCambio: true });
 
   // Grabación de voz
   const [grabando, setGrabando] = useState(false);
@@ -53,16 +55,10 @@ export default function ConsultaIA() {
   const scrollRef = useRef(null);
   const loading = Boolean(pedido);
 
-  const cargarCatalogos = useCallback(() => {
-    // Si falla se sigue con lo que había; se reintenta después de cada cambio.
-    api.get('/api/presentaciones').then((pres) => setPresentaciones(Array.isArray(pres) ? pres : [])).catch(() => {});
-    api.get('/api/categorias').then((cats) => setCategorias(Array.isArray(cats) ? cats : [])).catch(() => {});
-  }, []);
-
   useEffect(() => {
-    cargarCatalogos();
+    restaurar();
     api.get('/api/ia').then(setIa).catch(() => {});
-  }, [cargarCatalogos]);
+  }, []);
 
   useEffect(() => {
     scrollRef.current?.scrollIntoView?.({ block: 'end' });
@@ -288,6 +284,7 @@ export default function ConsultaIA() {
                 <Tarjeta
                   key={n}
                   propuesta={p.datos}
+                  borrador={p.borrador}
                   estado={p.estado}
                   resultado={p.resultado}
                   categoriasCatalogo={categorias}
@@ -295,7 +292,7 @@ export default function ConsultaIA() {
                   onConfirmada={(resultado) => cambiarPropuesta(m.id, n, { estado: 'confirmada', resultado })}
                   onCancelada={() => cambiarPropuesta(m.id, n, { estado: 'cancelada' })}
                   onSolicitarEscaneo={solicitarEscaneo}
-                  onCatalogoCambio={cargarCatalogos}
+                  onCatalogoCambio={alCambiarCatalogo}
                   onEditar={(b) => guardarBorrador(m.id, n, b)}
                 />
               ); })}

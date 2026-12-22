@@ -12,8 +12,8 @@ const mostrar = (c) => (c.tipo === 'si_no' ? (c.antes ? 'sí' : 'no') : c.antes 
 
 // Alta, baja o cambio de algo que no es un producto (categoría, cliente, proveedor…). Al confirmar
 // se llama a la misma ruta que usa la pantalla de siempre, con sus mismas reglas.
-export default function TarjetaFichaIA({ propuesta, estado, resultado, onConfirmada, onCancelada, onCatalogoCambio, onEditar }) {
-  const [campos, setCampos] = useState(propuesta.campos || []);
+export default function TarjetaFichaIA({ propuesta, borrador, estado, resultado, onConfirmada, onCancelada, onCatalogoCambio, onEditar }) {
+  const [campos, setCampos] = useState(borrador?.campos || propuesta.campos || []);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState('');
   const id = useId();

@@ -288,7 +288,7 @@ export default function FichaProducto({
     setCreandoCat(true);
     try {
       const creada = await api.post('/api/categorias', { nombreCategoria: nombre });
-      await onRefrescarCatalogo();
+      await onRefrescarCatalogo({ trasCambio: true });
       if (creada?.codCategoria != null) {
         setForm((f) => ({
           ...f,
@@ -316,7 +316,7 @@ export default function FichaProducto({
         nombreTipoPresentacion: nombre,
         requiereCodigoInterno: false,
       });
-      await onRefrescarCatalogo();
+      await onRefrescarCatalogo({ trasCambio: true });
       if (creado?.codTipoPresentacion != null) {
         actualizarRenglon(idx, 'codTipoPresentacion', String(creado.codTipoPresentacion));
       }
