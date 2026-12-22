@@ -1,16 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
-const FONDO = 'from-slate-50 via-slate-50 dark:from-slate-900 dark:via-slate-900';
-
 // Tab ya recorre lo de adentro: la flecha es sólo para el mouse o el dedo.
 function Flecha({ lado, onMover }) {
   const izquierda = lado < 0;
   const Icono = izquierda ? ChevronLeft : ChevronRight;
   return (
-    <div className={`absolute inset-y-0 flex items-center pointer-events-none to-transparent ${FONDO} ${izquierda ? 'left-0 pr-5 bg-gradient-to-r' : 'right-0 pl-5 bg-gradient-to-l'}`}>
+    <div className={`absolute inset-y-0 flex items-center ${izquierda ? 'left-0' : 'right-0'}`}>
       <button type="button" tabIndex={-1} onClick={() => onMover(lado)} aria-label={izquierda ? 'Categorías anteriores' : 'Más categorías'} title={izquierda ? 'Anteriores' : 'Ver más'}
-        className="pointer-events-auto w-9 h-10 inline-flex items-center justify-center rounded-md border border-slate-400 dark:border-slate-500 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700">
+        className="w-9 h-10 inline-flex items-center justify-center rounded-md border border-slate-400 dark:border-slate-500 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700">
         <Icono size={20} aria-hidden="true" />
       </button>
     </div>
@@ -51,9 +49,14 @@ export default function FilaDeslizable({ etiqueta, volverAlInicio, children }) {
     fila.current.scrollBy({ left: lado * Math.max(120, fila.current.clientWidth - 140), behavior: quieto ? 'auto' : 'smooth' });
   };
 
+  // Lo que pasa por debajo de la flecha se desvanece, sea cual sea el fondo.
+  const mascara = falta.izq || falta.der
+    ? `linear-gradient(to right, ${falta.izq ? 'transparent 38px, #000 58px' : '#000 0'}, ${falta.der ? '#000 calc(100% - 58px), transparent calc(100% - 38px)' : '#000 100%'})`
+    : undefined;
+
   return (
     <div className="relative flex-1 min-w-0">
-      <div ref={fila} role="group" aria-label={etiqueta} onScroll={medir} className="flex gap-1 overflow-x-auto scroll-px-14 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{children}</div>
+      <div ref={fila} style={{ maskImage: mascara, WebkitMaskImage: mascara }} role="group" aria-label={etiqueta} onScroll={medir} className="flex gap-1 overflow-x-auto scroll-px-14 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{children}</div>
       {falta.izq && <Flecha lado={-1} onMover={mover} />}
       {falta.der && <Flecha lado={1} onMover={mover} />}
     </div>
