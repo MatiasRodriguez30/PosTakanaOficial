@@ -138,6 +138,7 @@ export function armarTextoTicket(venta) {
   if (venta.nroRegistro) lineas.push(`Comprobante: #${venta.nroRegistro}`);
   lineas.push(`Fecha: ${formatearFechaHora(venta.fechaRegistro)}`);
   if (venta.vendedor) lineas.push(`Vendedor: ${venta.vendedor}`);
+  if (venta.cliente) lineas.push(`Cliente: ${venta.cliente}`);
   if (venta.medioPago) lineas.push(`Pago: ${venta.medioPago}`);
   lineas.push('--------------------------------');
 
@@ -149,6 +150,10 @@ export function armarTextoTicket(venta) {
   }
 
   lineas.push('--------------------------------');
+  if (venta.descuento > 0) {
+    lineas.push(`Subtotal: ${formatearPesos(venta.subtotal ?? venta.total + venta.descuento)}`);
+    lineas.push(`Descuento: -${formatearPesos(venta.descuento)}`);
+  }
   lineas.push(`TOTAL: ${formatearPesos(venta.total)}`);
 
   if (venta.montoRecibido > 0 && venta.vuelto >= 0) {
@@ -226,11 +231,18 @@ export function imprimirTicket(venta) {
     ${venta.nroRegistro ? `<div><span>Comprobante</span><span>#${escaparHtml(venta.nroRegistro)}</span></div>` : ''}
     <div><span>Fecha</span><span>${escaparHtml(formatearFechaHora(venta.fechaRegistro))}</span></div>
     ${venta.vendedor ? `<div><span>Vendedor</span><span>${escaparHtml(venta.vendedor)}</span></div>` : ''}
+    ${venta.cliente ? `<div><span>Cliente</span><span>${escaparHtml(venta.cliente)}</span></div>` : ''}
     ${venta.medioPago ? `<div><span>Pago</span><span>${escaparHtml(venta.medioPago)}</span></div>` : ''}
   </div>
   <div class="sep"></div>
   ${filasHtml}
   <div class="sep"></div>
+  ${
+    venta.descuento > 0
+      ? `<div class="extra"><span>Subtotal</span><span>${escaparHtml(formatearPesos(venta.subtotal ?? venta.total + venta.descuento))}</span></div>
+         <div class="extra"><span>Descuento</span><span>-${escaparHtml(formatearPesos(venta.descuento))}</span></div>`
+      : ''
+  }
   <div class="total">
     <span>TOTAL</span>
     <span>${escaparHtml(formatearPesos(venta.total))}</span>
@@ -274,10 +286,20 @@ export function imprimirTicket(venta) {
   }, 150);
 }
 
+// Celular argentino como lo pide wa.me (549 + característica + número). Acepta "011 15-1234-5678",
+// "+54 9 11...", "1112345678". Si no se entiende, devuelve '' y WhatsApp deja elegir el contacto.
+export function telefonoWhatsApp(telefono) {
+  let n = String(telefono ?? '').replace(/\D/g, '').replace(/^00/, '');
+  if (n.startsWith('54') && n.length > 10) n = n.slice(2).replace(/^9/, '');
+  n = n.replace(/^0/, '');
+  if (n.length === 12) n = n.replace(/^(11|[23]\d{2,3}?)15(?=\d{6,8}$)/, '$1');
+  return n.length === 10 ? `549${n}` : '';
+}
+
 export function compartirWhatsApp(venta) {
   const texto = armarTextoTicket(venta);
   if (!texto) return;
-  const url = `https://wa.me/?text=${encodeURIComponent(texto)}`;
+  const url = `https://wa.me/${telefonoWhatsApp(venta.telefono)}?text=${encodeURIComponent(texto)}`;
   window.open(url, '_blank', 'noopener,noreferrer');
 }
 

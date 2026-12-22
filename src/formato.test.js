@@ -403,3 +403,22 @@ describe('formato.js', () => {
     });
   });
 });
+
+describe('ticket con descuento, cliente y teléfono', () => {
+  const venta = { nroRegistro: 9, fechaRegistro: '2026-12-22T12:00:00', cliente: 'Ana Pérez', subtotal: 1000, descuento: 100, total: 900, items: [] };
+
+  it('muestra cliente, subtotal y descuento sólo cuando hay', async () => {
+    const { armarTextoTicket } = await import('./formato');
+    expect(armarTextoTicket(venta)).toMatch(/Cliente: Ana Pérez[\s\S]*Subtotal: [\s\S]*1\.000,00[\s\S]*Descuento: -[\s\S]*100,00[\s\S]*TOTAL: [\s\S]*900,00/);
+    expect(armarTextoTicket({ ...venta, cliente: '', descuento: 0 })).not.toMatch(/Cliente|Descuento|Subtotal/);
+  });
+
+  it.each([
+    ['1123456789', '5491123456789'], ['011 15-2345-6789', '5491123456789'], ['+54 9 11 2345-6789', '5491123456789'],
+    ['0351 15 234 5678', '5493512345678'], ['02966 15 123456', '5492966123456'], ['54 351 234 5678', '5493512345678'],
+    ['4555-1234', ''], ['', ''], [null, ''],
+  ])('teléfono %s → %s', async (entrada, esperado) => {
+    const { telefonoWhatsApp } = await import('./formato');
+    expect(telefonoWhatsApp(entrada)).toBe(esperado);
+  });
+});

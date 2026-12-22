@@ -86,7 +86,7 @@ export default function Ticket({ onCobrar, onElegirCliente, enHoja = false }) {
           {enEspera.map((v) => (
             <li key={v.id}>
               <button type="button" onClick={() => { cart.retomar(v.id); setVerEspera(false); }} className="w-full min-h-[56px] px-4 py-2 flex items-center justify-between gap-3 rounded-md border border-slate-400 dark:border-slate-500 text-left hover:bg-slate-50 dark:hover:bg-slate-700">
-                <span className="min-w-0"><span className="block font-semibold truncate">{v.nombre || v.cliente?.nombre || v.cartItems?.map((i) => i.nombre).join(', ')}</span>
+                <span className="min-w-0"><span className="block font-semibold truncate">{v.cliente?.nombre || v.cartItems?.map((i) => i.nombre).join(', ')}</span>
                   <span className="text-sm text-slate-600 dark:text-slate-400">{v.cartItems?.length} {v.cartItems?.length === 1 ? 'producto' : 'productos'}</span></span>
                 <span className="font-precio font-bold text-xl tabular-nums">{formatearPesos((v.cartItems || []).reduce((s, i) => s + (i.selectedPtp?.precio ?? 0) * i.cantidad, 0))}</span>
               </button>
