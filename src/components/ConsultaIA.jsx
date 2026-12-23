@@ -1,11 +1,12 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Code2, FileText, Loader2, Mic, SquarePen } from 'lucide-react';
+import { Code2, FileText, History, Loader2, Mic, SquarePen } from 'lucide-react';
 import { api, getApiUrl } from '../api';
 import { useCatalogo } from '../catalogo';
 import { agregar, cambiar, cancelar, empezarDeNuevo, guardarBorrador, hayPedido, mandar, restaurar, setPedido, useCharla } from '../charla';
 import { reproducirBeepEscaneo } from '../formato';
 import { escanear } from '../escaner';
 import { Boton } from '../ui';
+import HojaChats from './asistente/HojaChats';
 import Redactor from './asistente/Redactor';
 import ImagenAmpliable from './asistente/ImagenAmpliable';
 import TarjetaAccionIA from './TarjetaAccionIA';
@@ -33,7 +34,8 @@ function elegirMimeGrabacion() {
 // Ninguna escritura se aplica automáticamente: toda creación, modificación o
 // baja requiere confirmación explícita en una tarjeta dentro del chat.
 export default function ConsultaIA() {
-  const { mensajes, pedido } = useCharla();
+  const { id: idCharla, mensajes, pedido } = useCharla();
+  const [verChats, setVerChats] = useState(false);
   const [archivos, setArchivos] = useState([]);
   const [arrastrando, setArrastrando] = useState(false);
   const [ia, setIa] = useState(null);
@@ -217,13 +219,15 @@ export default function ConsultaIA() {
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setArrastrando(false); }}
       onDrop={soltar}
     >
-      <div className="px-4 md:px-6 py-3 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 shrink-0 flex items-center justify-between gap-3">
-        <div>
+      <div className="px-4 md:px-6 py-3 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 shrink-0 flex flex-wrap items-center gap-2">
+        <div className="flex-1 min-w-[6.5rem]">
           <h1 className="text-xl md:text-2xl font-bold">Asistente</h1>
           {ia && <p className="text-sm text-slate-600 dark:text-slate-400">Con {ia.proveedores.find((p) => p.id === ia.activa)?.nombre}</p>}
         </div>
+        <Boton icono={History} onClick={() => setVerChats(true)}>Chats</Boton>
         {mensajes.length > 0 && <Boton icono={SquarePen} onClick={empezarDeNuevo}>Charla nueva</Boton>}
       </div>
+      <HojaChats abierta={verChats} onCerrar={() => setVerChats(false)} actual={idCharla} />
 
       <div className="flex-1 overflow-y-auto">
         <div className="max-w-3xl mx-auto p-4 md:p-6 space-y-5" aria-live="polite">

@@ -1,6 +1,5 @@
 import React, { createContext, useState, useEffect } from 'react';
 import { api } from '../api';
-import { borrarCharla } from '../charlaGuardada';
 
 export const AuthContext = createContext();
 
@@ -50,8 +49,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = () => {
-    window.dispatchEvent(new Event('cerrar-sesion')); // con la sesión todavía puesta, para frenar lo que esté en marcha
-    borrarCharla();
+    window.dispatchEvent(new Event('cerrar-sesion')); // con la sesión todavía puesta, para guardar el chat a su nombre
     localStorage.removeItem('TAKANA_TOKEN');
     localStorage.removeItem('TAKANA_USER_ROL');
     localStorage.removeItem('TAKANA_USERNAME');

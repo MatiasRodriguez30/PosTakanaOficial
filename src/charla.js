@@ -1,17 +1,17 @@
 import { useSyncExternalStore } from 'react';
 import { api } from './api';
-import { borrarCharla, guardarCharla, leerCharla } from './charlaGuardada';
+import { borrarCharla, fijarActual, guardarCharla, leerActual, leerCharla, listarCharlas, tituloDe } from './charlaGuardada';
 import { achicarImagenEnCliente } from './fotos';
 
 // El chat del asistente vive afuera de la pantalla: un pedido puede tardar un minuto y mientras
-// tanto se puede ir a Vender y volver. También sobrevive a recargar la página (charlaGuardada.js):
-// se borra con «Charla nueva» o al cerrar sesión.
+// tanto se puede ir a Vender y volver. Los chats quedan guardados en el equipo (charlaGuardada.js):
+// se retoman al recargar o desde «Chats», y cambiar de chat no frena el pedido en marcha.
 export const MAX_ARCHIVOS = 8;
 export const ACEPTA = 'image/*,.pdf,.xlsx,.docx,.csv,.txt,.md';
 const CADA = 1500;
 const MAX_FALLAS = 8;
 
-const nueva = () => ({ id: crypto.randomUUID?.().replace(/-/g, '') ?? Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join(''), mensajes: [], pedido: null });
+const nueva = () => ({ id: crypto.randomUUID?.().replace(/-/g, '') ?? Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join(''), mensajes: [], pedido: null, titulo: null });
 let estado = nueva();
 const oyentes = new Set();
 const poner = (cambios, guardar = true) => { estado = { ...estado, ...cambios }; oyentes.forEach((f) => f()); if (guardar) programarGuardado(); };
@@ -30,41 +30,73 @@ const deGuardado = ({ nombre, tipo, datos }) => {
   contenidos.set(file, datos);
   return { file, nombre, vista: tipo.startsWith('image/') ? URL.createObjectURL(file) : null };
 };
-let vuelta = 0;
-const guardarYa = async () => {
+const vueltas = new Map(); // por chat: si mientras se guarda uno se cambia a otro, valen los dos
+const otraVuelta = (id) => { const n = (vueltas.get(id) || 0) + 1; vueltas.set(id, n); return n; };
+let guardando = Promise.resolve();
+const guardarYa = () => { guardando = guardar(); return guardando; };
+const guardar = async () => {
   clearTimeout(reloj); reloj = null;
   if (!usuario()) return;
-  if (!estado.mensajes.length) { vuelta += 1; borrarCharla(); return; }
-  const { id, mensajes, pedido } = estado;
-  vuelta += 1;
-  const esta = vuelta;
+  estado.titulo ??= tituloDe(estado.mensajes);
+  if (!estado.titulo) return; // todavía no se pidió nada
+  const { id, mensajes, pedido, titulo } = estado;
+  const esta = otraVuelta(id);
+  fijarActual(id);
   const de = usuario();
   const listo = async (m) => ({ ...m, ...(m.archivos && { archivos: await Promise.all(m.archivos.map(aGuardar)) }), ...(m.reintento && { reintento: await listo(m.reintento) }) });
   try {
-    const c = { id, usuario: de, mensajes: await Promise.all(mensajes.slice(-MAX_GUARDADOS).map(listo)), pedido: pedido?.mandando ? await listo(pedido) : null };
-    if (esta === vuelta) await guardarCharla(c); // si mientras tanto cambió o se borró, vale lo último
+    const c = { id, usuario: de, titulo, fecha: Date.now(), mensajes: await Promise.all(mensajes.slice(-MAX_GUARDADOS).map(listo)), pedido: pedido?.mandando ? await listo(pedido) : null };
+    if (esta === vueltas.get(id)) await guardarCharla(c); // si mientras tanto cambió o se borró, vale lo último
   } catch { /* un archivo que ya no se puede leer: queda lo guardado antes */ }
 };
 const programarGuardado = () => { clearTimeout(reloj); reloj = setTimeout(guardarYa, 150); };
 window.addEventListener('pagehide', () => { if (reloj) guardarYa(); });
 
+const mostrar = (c) => {
+  const abrir = (m) => ({ ...m, ...(m.archivos && { archivos: m.archivos.map(deGuardado) }), ...(m.reintento && { reintento: abrir(m.reintento) }) });
+  const pedido = c.pedido && abrir(c.pedido);
+  poner({ id: c.id, titulo: c.titulo, mensajes: c.mensajes.map(abrir), pedido: pedido?.nro ? pedido : null }, false);
+  fijarActual(c.id);
+  if (pedido?.nro) esperar(pedido);
+  else if (pedido) agregar({ rol: 'ia', texto: 'El pedido se cortó antes de terminar de salir. Mandalo de nuevo.', error: true, reintento: pedido.reintento });
+};
+// Deja el chat abierto guardado como está. Su pedido sigue en el servidor y se retoma al volver a abrirlo.
+const soltar = () => {
+  guardarYa();
+  estado.mensajes.forEach((m) => (m.archivos || []).forEach((a) => a.vista && URL.revokeObjectURL(a.vista)));
+};
+
 let restaurando = null;
-/** Al abrir el asistente: trae la charla que había y, si quedó un pedido en marcha, lo sigue esperando. */
+/** Al abrir el asistente: trae el chat que había y, si quedó un pedido en marcha, lo sigue esperando. */
 export const restaurar = () => {
   if (estado.mensajes.length || estado.pedido) return Promise.resolve();
   restaurando ??= (async () => {
-    const c = await leerCharla();
+    if (!leerActual()) await listarCharlas(usuario()).catch(() => {}); // pasa a la lista el que haya dejado la versión anterior
+    const id = leerActual();
+    const c = id && await leerCharla(usuario(), id);
     restaurando = null;
-    if (!c || estado.mensajes.length || estado.pedido) return;
-    if (c.usuario !== usuario()) { borrarCharla(); return; }
-    const abrir = (m) => ({ ...m, ...(m.archivos && { archivos: m.archivos.map(deGuardado) }), ...(m.reintento && { reintento: abrir(m.reintento) }) });
-    const pedido = c.pedido && abrir(c.pedido);
-    poner({ id: c.id, mensajes: c.mensajes.map(abrir), pedido: pedido?.nro ? pedido : null }, false);
-    if (pedido?.nro) esperar(pedido);
-    else if (pedido) agregar({ rol: 'ia', texto: 'La página se recargó antes de que el pedido terminara de salir. Mandalo de nuevo.', error: true, reintento: pedido.reintento });
+    if (c && !estado.mensajes.length && !estado.pedido) mostrar(c);
   })();
   return restaurando;
 };
+
+export const listar = async () => { if (reloj) guardarYa(); await guardando; return listarCharlas(usuario()); };
+export const abrirCharla = async (id) => {
+  if (id === estado.id) return true;
+  await guardando;
+  const c = await leerCharla(usuario(), id);
+  if (!c) return false;
+  soltar();
+  mostrar(c);
+  return true;
+};
+export const borrarDeLista = async (id) => {
+  otraVuelta(id);
+  if (id === estado.id) { cancelar(); clearTimeout(reloj); reloj = null; fijarActual(null); poner(nueva(), false); }
+  await guardando;
+  await borrarCharla(usuario(), id);
+};
+
 const suscribir = (f) => { oyentes.add(f); return () => oyentes.delete(f); };
 export const useCharla = () => useSyncExternalStore(suscribir, () => estado);
 
@@ -75,13 +107,14 @@ export const guardarBorrador = (id, n, borrador) => { const p = estado.mensajes.
 export const setPedido = (pedido) => poner({ pedido });
 export const hayPedido = () => Boolean(estado.pedido);
 export const empezarDeNuevo = () => {
-  cancelar();
-  estado.mensajes.forEach((m) => (m.archivos || []).forEach((a) => a.vista && URL.revokeObjectURL(a.vista)));
-  poner(nueva());
+  soltar();
+  fijarActual(null);
+  poner(nueva(), false);
 };
-window.addEventListener('cerrar-sesion', () => { empezarDeNuevo(); clearTimeout(reloj); reloj = null; vuelta += 1; });
+// Al cerrar sesión queda guardado para la misma persona, pero no a la vista.
+window.addEventListener('cerrar-sesion', empezarDeNuevo);
 // Venció la sesión: se saca de la vista, y si vuelve a entrar la misma persona la recupera.
-window.addEventListener('auth-expired', () => { clearTimeout(reloj); reloj = null; vuelta += 1; poner(nueva(), false); });
+window.addEventListener('auth-expired', () => { clearTimeout(reloj); reloj = null; poner(nueva(), false); });
 
 // Lo que se le cuenta a la IA de las tarjetas sin confirmar, con lo que el usuario ya les cambió.
 // De una ficha va sólo lo que se propuso: los datos guardados de un cliente no salen de acá.

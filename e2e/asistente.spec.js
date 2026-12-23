@@ -156,7 +156,7 @@ test('lo que se confirma en el asistente o se crea en Ajustes se ve en Productos
   }
 });
 
-test('la charla sobrevive a recargar, con fotos, ediciones y pedidos en marcha, y se borra al cerrar sesión', async ({ page }) => {
+test('la charla sobrevive a recargar, con fotos, ediciones y pedidos en marcha, y al cerrar sesión deja de verse', async ({ page }) => {
   const kilo = (await apiAdmin('/api/presentaciones')).find((t) => t.nombreTipoPresentacion === '15kg').codTipoPresentacion;
   const pres = [{ codTipoPresentacion: kilo, nombreTipo: '15kg', precio: 100, precioAnterior: null, sku: null, estado: 'nueva' }];
   const respuestas = [{ estado: 'listo', respuesta: { accion: 'crear', respuesta: 'Revisá la primera.', propuestas: [{ tipo: 'crear', nombre: 'Zzz Recarga', categorias: [], categoriasNuevas: [], presentaciones: pres }] } }];
@@ -199,20 +199,94 @@ test('la charla sobrevive a recargar, con fotos, ediciones y pedidos en marcha, 
   await expect(page.getByText(/Acción cancelada/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Confirmar y crear' })).toHaveCount(0);
 
-  // Otra persona no la ve; cerrar sesión la borra
-  const guardada = () => page.evaluate(() => new Promise((ok) => { const r = indexedDB.open('takana-asistente', 1); r.onsuccess = () => { const q = r.result.transaction('charlas').objectStore('charlas').get('charla'); q.onsuccess = () => { r.result.close(); ok(q.result ? q.result.usuario : null); }; }; }));
-  expect(await guardada()).toBe('e2e-admin');
+  // Al cerrar sesión no queda a la vista
   if (!(await page.getByRole('button', { name: 'Cerrar sesión' }).first().isVisible())) await page.getByRole('button', { name: 'Más' }).click();
   await page.getByRole('button', { name: 'Cerrar sesión' }).filter({ visible: true }).first().click();
-  await expect.poll(guardada).toBe(null);
   await iniciarSesionUI(page);
   await irAPantalla(page, 'asistente');
   await expect(page.getByText('¿Qué necesitás?')).toBeVisible();
-  await texto.fill('hola'); await texto.press('Enter');
-  await expect(page.getByText('Revisá la segunda.')).toBeVisible();
+  await expect(page.getByText('Revisá la segunda.')).toHaveCount(0);
+});
+
+test('chats anteriores: se listan, se reabren con lo editado, siguen su pedido, se borran y son de cada uno', async ({ page }) => {
+  const kilo = (await apiAdmin('/api/presentaciones')).find((t) => t.nombreTipoPresentacion === '15kg').codTipoPresentacion;
+  const respuestas = [{ estado: 'listo', respuesta: { accion: 'crear', respuesta: 'Revisá la tarjeta.', propuestas: [{ tipo: 'crear', nombre: 'Zzz Chats', categorias: [], categoriasNuevas: [], presentaciones: [{ codTipoPresentacion: kilo, nombreTipo: '15kg', precio: 100, precioAnterior: null, sku: null, estado: 'nueva' }] }] } }];
+  const mandados = await simular(page, respuestas);
+  await iniciarSesionUI(page);
+  await irAPantalla(page, 'asistente');
+  const texto = page.getByLabel('Mensaje para el asistente');
+  const chats = page.getByRole('button', { name: 'Chats', exact: true });
+  const hoja = page.getByRole('dialog', { name: 'Chats anteriores' });
+  const filas = hoja.getByRole('listitem');
+  await chats.click();
+  await expect(hoja.getByText(/Todavía no hay chats/)).toBeVisible();
+  await hoja.getByRole('button', { name: 'Cerrar' }).click();
+
+  await texto.fill('primer chat'); await texto.press('Enter');
+  await expect(page.getByText('Revisá la tarjeta.')).toBeVisible();
+  await page.getByLabel('Precio').fill('70000');
   await page.getByRole('button', { name: 'Charla nueva' }).click();
-  await recargar();
   await expect(page.getByText('¿Qué necesitás?')).toBeVisible();
+
+  // El segundo queda con un pedido en marcha y se vuelve al primero
+  respuestas[0] = { paso: 'Buscando…' };
+  await texto.fill('segundo chat'); await texto.press('Enter');
+  await expect(page.getByText('Buscando…')).toBeVisible();
+  await chats.click();
+  await expect(filas).toHaveCount(2);
+  await expect(filas.nth(0)).toContainText('segundo chat');
+  await expect(filas.nth(0)).toContainText(/Abierto ahora.*esperando respuesta/);
+  await expect(filas.nth(1)).toContainText('1 sin confirmar');
+  await auditar(page, 'chats anteriores');
+  await filas.nth(1).getByRole('button', { name: /^primer chat/ }).click();
+  await expect(hoja).toHaveCount(0);
+  await expect(page.getByLabel('Precio')).toHaveValue('70000');
+  await expect(page.getByText('Buscando…')).toHaveCount(0);
+
+  // Al volver al segundo, la respuesta llega una sola vez y sin mandar de nuevo
+  respuestas[0] = { estado: 'listo', respuesta: { accion: 'consulta', respuesta: 'Vendiste mucho.' } };
+  await chats.click();
+  await filas.filter({ hasText: 'segundo chat' }).getByRole('button', { name: /^segundo chat/ }).click();
+  await expect(page.getByText('Vendiste mucho.')).toHaveCount(1);
+  expect(mandados).toHaveLength(2);
+  await page.waitForTimeout(400);
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(page.getByText('Vendiste mucho.')).toHaveCount(1);
+
+  // Borrar pide confirmación, y borrar el abierto deja la pantalla vacía
+  await chats.click();
+  await filas.nth(0).getByRole('button', { name: 'Borrar segundo chat' }).click();
+  await filas.nth(0).getByRole('button', { name: 'No', exact: true }).click();
+  await expect(filas).toHaveCount(2);
+  await filas.nth(0).getByRole('button', { name: 'Borrar segundo chat' }).click();
+  await filas.nth(0).getByRole('button', { name: 'Borrar', exact: true }).click();
+  await expect(filas).toHaveCount(1);
+  await hoja.getByRole('button', { name: 'Cerrar' }).click();
+  await expect(page.getByText('¿Qué necesitás?')).toBeVisible();
+
+  // Son de quien los escribió
+  await page.evaluate(() => localStorage.setItem('TAKANA_USERNAME', 'otra-persona'));
+  await chats.click();
+  await expect(hoja.getByText(/Todavía no hay chats/)).toBeVisible();
+  await hoja.getByRole('button', { name: 'Cerrar' }).click();
+  await page.evaluate(() => localStorage.setItem('TAKANA_USERNAME', 'e2e-admin'));
+  await chats.click();
+  await expect(filas).toHaveCount(1);
+});
+
+test('el chat guardado por la versión anterior pasa a la lista', async ({ page }) => {
+  await simular(page, [{ paso: 'Pensando…' }]);
+  await iniciarSesionUI(page);
+  await page.evaluate(() => new Promise((ok, mal) => {
+    const r = indexedDB.open('takana-asistente', 1);
+    r.onerror = mal;
+    r.onupgradeneeded = () => r.result.createObjectStore('charlas');
+    r.onsuccess = () => { const t = r.result.transaction('charlas', 'readwrite'); t.objectStore('charlas').put({ id: 'a'.repeat(32), usuario: 'e2e-admin', mensajes: [{ id: '1', rol: 'user', texto: 'de antes' }], pedido: null }, 'charla'); t.oncomplete = () => { r.result.close(); ok(); }; };
+  }));
+  await irAPantalla(page, 'asistente');
+  await expect(page.getByText('de antes')).toBeVisible();
+  await page.getByRole('button', { name: 'Chats', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Chats anteriores' }).getByRole('button', { name: /^de antes/ })).toBeVisible();
 });
 
 test('asistente: si agy falla avisa y ofrece Gemini; frenar deja seguir', async ({ page }) => {
