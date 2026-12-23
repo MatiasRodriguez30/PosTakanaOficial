@@ -83,11 +83,12 @@ export default function ConsultaIA() {
 
   useEffect(() => limpiarRecursosAudio, [limpiarRecursosAudio]);
 
-  const conAgy = ia?.activa === 'agy';
+  const conAgy = ['agy', 'agy2'].includes(ia?.activa);
   const enviar = (texto, adjuntos = [], opciones = {}) => mandar({ texto, archivos: adjuntos, esfuerzo: conAgy ? esfuerzo : undefined, ...opciones });
   const cambiarEsfuerzo = (v) => { setEsfuerzo(v); try { localStorage.setItem(CLAVE_ESFUERZO, v); } catch { /* modo privado */ } };
   const cambiarPropuesta = (idMensaje, n, cambios) => cambiar(idMensaje, (m) => ({ propuestas: m.propuestas.map((p, i) => (i === n ? { ...p, ...cambios } : p)) }));
-  const hayGemini = conAgy && ia.proveedores.some((p) => p.id === 'gemini' && p.tieneClave);
+  // Las que no cobran. Repetir con otra es sólo para ese pedido: la elegida en Ajustes no cambia.
+  const otras = conAgy ? ia.proveedores.filter((p) => ['agy', 'agy2', 'gemini'].includes(p.id) && p.id !== ia.activa && p.tieneClave) : [];
 
   const iniciarGrabacion = async () => {
     if (loading || grabando) return;
@@ -267,7 +268,7 @@ export default function ConsultaIA() {
               {m.reintento && !loading && m === mensajes[mensajes.length - 1] && (
                 <div className="flex flex-wrap gap-2">
                   <Boton onClick={() => mandar({ ...m.reintento, repetir: true })}>Reintentar</Boton>
-                  {hayGemini && <Boton onClick={() => mandar({ ...m.reintento, repetir: true, con: 'gemini' })}>Probar con Gemini</Boton>}
+                  {otras.map((p) => <Boton key={p.id} onClick={() => mandar({ ...m.reintento, repetir: true, con: p.id })}>Probar con {p.nombre.replace(/ \(.*/, '')}</Boton>)}
                 </div>
               )}
               {m.imagenes?.map((url) => (

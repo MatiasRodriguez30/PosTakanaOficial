@@ -9,7 +9,7 @@ const NRO = 'c'.repeat(32);
 const simular = async (page, respuestas, activa = 'agy') => {
   const mandados = [];
   const prov = (id, nombre) => ({ id, nombre, cobra: false, enHoraPico: false, modelo: 'm', modeloSugerido: 'm', tieneClave: true, claveDelServidor: false, llevaClave: id !== 'agy' });
-  await page.route('**/api/ia', (r) => r.fulfill({ json: { activa, proveedores: [prov('agy', 'Antigravity (agy)'), prov('gemini', 'Gemini (Google)')] } }));
+  await page.route('**/api/ia', (r) => r.fulfill({ json: { activa, proveedores: [prov('agy', 'Antigravity (agy)'), prov('agy2', 'Antigravity 2 (agy2)'), prov('gemini', 'Gemini (Google)')] } }));
   await page.route('**/api/ai/charla', (r) => { mandados.push(r.request().postDataBuffer().toString('latin1')); return r.fulfill({ status: 202, json: { id: NRO } }); });
   await page.route(`**/api/ai/charla/${NRO}`, (r) => (r.request().method() === 'DELETE' ? r.fulfill({ json: { ok: true } }) : r.fulfill({ json: { estado: 'trabajando', paso: 'Pensando…', respuesta: null, error: null, ...(respuestas.length > 1 ? respuestas.shift() : respuestas[0]) } })));
   await page.route('**/static/uploads/borradores/*', (r) => r.fulfill({ contentType: 'image/png', body: PNG }));
@@ -301,6 +301,31 @@ test('asistente: si agy falla avisa y ofrece Gemini; frenar deja seguir', async 
   expect(mandados[1]).toContain('name="con"\r\n\r\ngemini');
   await page.getByRole('button', { name: 'Frenar' }).click();
   await expect(page.getByRole('button', { name: 'Enviar' })).toBeVisible();
+});
+
+test('asistente: con una cuenta al límite se repite con la otra, y agy2 se elige en Ajustes', async ({ page }) => {
+  const mandados = await simular(page, [{ estado: 'error', error: 'Antigravity llegó al límite de uso de tu cuenta' }, { estado: 'listo', respuesta: { accion: 'consulta', respuesta: 'Con la segunda.' } }]);
+  let guardado = null;
+  await page.route('**/api/ia/*/modelos', (r) => r.fulfill({ json: r.request().url().includes('agy2') ? [{ id: 'gemini-helium-low', nombre: 'Gemini Helium' }] : [{ id: 'gemini-4-neon-low', nombre: 'Gemini Neon' }] }));
+  await iniciarSesionUI(page);
+  await irAPantalla(page, 'asistente');
+  await page.getByLabel('Mensaje para el asistente').fill('hola'); await page.getByLabel('Mensaje para el asistente').press('Enter');
+  await expect(page.getByRole('button', { name: 'Probar con Antigravity', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Probar con Antigravity 2' }).click();
+  await expect(page.getByText('Con la segunda.')).toBeVisible();
+  expect(mandados[1]).toContain('name="con"\r\n\r\nagy2');
+
+  const prov = (id, nombre, modelo) => ({ id, nombre, cobra: false, enHoraPico: false, modelo, modeloSugerido: modelo, tieneClave: true, claveDelServidor: true, llevaClave: false });
+  await page.route('**/api/ia', (r) => { if (r.request().method() === 'PUT') guardado = r.request().postDataJSON(); return r.fulfill({ json: { activa: guardado?.activa || 'agy', proveedores: [prov('agy', 'Antigravity (agy)', 'gemini-4-neon-low'), prov('agy2', 'Antigravity 2 (agy2)', 'gemini-helium-low')] } }); });
+  await irAPantalla(page, 'ajustes');
+  await page.getByRole('tab', { name: 'IA', exact: true }).click();
+  await expect(page.getByLabel('Modelo de Antigravity 2 (agy2)').locator('option:checked')).toContainText('Helium');
+  await expect(page.getByLabel('Modelo de Antigravity (agy)').locator('option:checked')).toContainText('Neon');
+  await page.getByRole('radio', { name: /Antigravity 2/ }).check();
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByRole('radio', { name: /Antigravity 2.*En uso ahora/ })).toBeChecked();
+  expect(guardado.activa).toBe('agy2');
+  await auditar(page, 'ajustes con dos cuentas');
 });
 
 test('asistente: la foto de la charla se amplía, se mueve y se cierra', async ({ page }, info) => {

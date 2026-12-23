@@ -29,7 +29,7 @@ export default function IA() {
   const [ocupado, setOcupado] = useState(''); // 'guardar' o el id que se está probando
   const [pruebas, setPruebas] = useState({}); // id → { ok, texto }
 
-  const [modelosAgy, setModelosAgy] = useState(null); // null: todavía no llegaron
+  const [modelosAgy, setModelosAgy] = useState({}); // por cuenta; sin nada: todavía no llegaron
 
   const recibir = (d) => { setConfig(d); setDatos(editable(d)); };
   const cargar = useCallback(async () => {
@@ -38,13 +38,14 @@ export default function IA() {
   }, []);
   useEffect(() => { cargar(); }, [cargar]);
   // Va aparte porque tarda unos segundos. Si no se puede, queda el campo para escribirlo.
-  const conAgy = !!config?.proveedores.some((p) => p.id === 'agy' && p.tieneClave);
+  const cuentas = (config?.proveedores || []).filter((p) => !p.llevaClave && p.tieneClave).map((p) => p.id).join();
   useEffect(() => {
-    if (!conAgy) return undefined;
+    if (!cuentas) return undefined;
     let vigente = true;
-    api.get('/api/ia/agy/modelos').then((l) => { if (vigente) setModelosAgy(Array.isArray(l) ? l : []); }).catch(() => { if (vigente) setModelosAgy([]); });
+    const llego = (id, l) => { if (vigente) setModelosAgy((m) => ({ ...m, [id]: Array.isArray(l) ? l : [] })); };
+    cuentas.split(',').forEach((id) => api.get(`/api/ia/${id}/modelos`).then((l) => llego(id, l), () => llego(id, [])));
     return () => { vigente = false; };
-  }, [conAgy]);
+  }, [cuentas]);
 
   if (!datos) return error ? <div className="p-4 md:p-6"><MensajeError onReintentar={cargar}>{error}</MensajeError></div> : <Cargando />;
 
@@ -71,7 +72,7 @@ export default function IA() {
         <fieldset>
           <legend className="text-lg font-bold">IA que usa el POS</legend>
           <p className="mt-1 text-slate-600 dark:text-slate-400">Hay una sola prendida para todo: el asistente y las fotos de Stock. Se cambia únicamente desde acá; si falla, el POS te avisa y no pasa sola a otra.</p>
-          <div className="mt-3 grid sm:grid-cols-3 gap-2">
+          <div className="mt-3 grid sm:grid-cols-2 gap-2">
             {proveedores.map((p) => (
               <label key={p.id} className={`min-h-[56px] px-4 py-2 flex items-center gap-3 rounded-md border-2 cursor-pointer ${datos.activa === p.id ? 'border-brand-700 dark:border-brand-300' : 'border-slate-400 dark:border-slate-500'}`}>
                 <input type="radio" name="ia" value={p.id} checked={datos.activa === p.id} onChange={() => setDatos({ ...datos, activa: p.id })} className="w-5 h-5 accent-brand-700" />
@@ -83,14 +84,14 @@ export default function IA() {
         {proveedores.map((p) => {
           const elegida = datos.activa === p.id;
           const ponerModelo = (m) => setDatos({ ...datos, modelos: { ...datos.modelos, [p.id]: m } });
-          const lista = p.id === 'agy' && p.tieneClave ? modelosAgy : [];
+          const lista = !p.llevaClave && p.tieneClave ? modelosAgy[p.id] ?? null : [];
           return (
             <fieldset key={p.id} className="border-t border-slate-200 dark:border-slate-700 pt-4 space-y-3">
               <legend className="sr-only">{p.nombre}</legend>
               <h2 className="text-lg font-bold">{p.nombre}</h2>
               {p.cobra && <p className={elegida ? '' : 'text-slate-600 dark:text-slate-400'}>Cobra cada pedido a la cuenta de la clave que cargues. De 22 a 1 y de 3 a 7, de lunes a viernes, cobra el doble: en ese horario el POS no la usa y te avisa.</p>}
               {p.enHoraPico && <p role="status" className="font-semibold">Ahora está en su horario caro.{config.activa === p.id && ' Pasate a otra si necesitás la IA ya.'}</p>}
-              {!p.llevaClave && <p className={elegida ? '' : 'text-slate-600 dark:text-slate-400'}>{p.tieneClave ? 'Usa la cuenta de Google con la que agy inició sesión en el servidor y gasta esa misma cuota. Tarda más que Gemini, pero lee archivos, busca en internet y crea imágenes.' : 'No está prendido en el servidor.'}</p>}
+              {!p.llevaClave && <p className={elegida ? '' : 'text-slate-600 dark:text-slate-400'}>{p.tieneClave ? `Usa ${p.id === 'agy2' ? 'la segunda cuenta de Google, la de agy2,' : 'la cuenta de Google con la que agy inició sesión en el servidor'} y gasta esa misma cuota. Tarda más que Gemini, pero lee archivos, busca en internet y crea imágenes.` : 'No está prendido en el servidor.'}</p>}
               <div className="grid sm:grid-cols-2 gap-4">
                 {p.llevaClave && <Campo etiqueta={`Clave de ${p.nombre}`} ayuda={p.claveDelServidor ? 'Usa la que ya está en el servidor.' : p.tieneClave ? 'Hay una guardada. No se vuelve a mostrar.' : 'Todavía no hay ninguna.'}>
                   <input type="password" autoComplete="new-password" spellCheck={false} minLength={8} maxLength={300} placeholder={p.tieneClave ? 'Escribí otra para cambiarla' : 'Pegá la clave'}
