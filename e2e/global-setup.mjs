@@ -127,7 +127,7 @@ export default async function globalSetup() {
 
   try {
     await Promise.all([
-      esperarHttp(`${API_URL}/api/productos`),
+      esperarHttp(`${API_URL}/api/salud`),
       esperarHttp(FRONT_URL),
     ]);
   } catch (err) {

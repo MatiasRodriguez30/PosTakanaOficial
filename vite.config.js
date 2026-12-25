@@ -13,12 +13,20 @@ const archivosSinInternet = () => {
     configResolved(c) { salida = resolve(c.root, c.build.outDir) },
     closeBundle() {
       const sw = join(salida, 'sw.js')
-      const archivos = ['/index.html', '/manifest.webmanifest', '/icono.svg', '/icono-192.png',
+      const archivos = ['/index.html', '/manifest.webmanifest', '/icono.svg', '/icono-192.png', '/tema.js',
         ...readdirSync(join(salida, 'assets')).filter((f) => /\.(js|css|woff2)$/.test(f)).map((f) => `/assets/${f}`)]
       const version = createHash('sha1').update(archivos.join() + readFileSync(join(salida, 'index.html'))).digest('hex').slice(0, 10)
       writeFileSync(sw, readFileSync(sw, 'utf8').replace("'desarrollo'", `'${version}'`).replace('ARCHIVOS = []', `ARCHIVOS = ${JSON.stringify(archivos)}`))
     }
   }
+}
+
+// `vite preview` manda las mismas cabeceras que Vercel, para que las pruebas (e2e) corran con la
+// política de seguridad puesta. Si la API es otra (VITE_API_URL), se permite ésa.
+const cabeceras = () => {
+  const lista = JSON.parse(readFileSync(new URL('./vercel.json', import.meta.url), 'utf8')).headers[0].headers
+  const api = process.env.VITE_API_URL
+  return Object.fromEntries(lista.map(({ key, value }) => [key, api ? value.replaceAll('https://posapi.matidevs.site', api) : value]))
 }
 
 // https://vitejs.dev/config/
@@ -34,6 +42,7 @@ export default defineConfig({
       '/static': { target: 'http://localhost:8000', changeOrigin: true }
     }
   },
+  preview: { headers: cabeceras() },
   build: {
     rollupOptions: {
       output: {
