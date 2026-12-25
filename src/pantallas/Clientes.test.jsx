@@ -89,12 +89,14 @@ describe('Pantalla Clientes', () => {
     const linkWa = screen.getByRole('link', { name: /WhatsApp/i });
     expect(linkWa).toHaveAttribute('href', expect.stringContaining('https://wa.me/5493515551234?text='));
     expect(screen.getByText('15 días')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Mis últimas ventas' })).toBeInTheDocument();
     // Vendedor no ve el botón de baja
     expect(screen.queryByRole('button', { name: /Dar de baja cliente/i })).not.toBeInTheDocument();
 
     // Cliente con teléfono inválido no muestra botón de WhatsApp
     fireEvent.click(screen.getByRole('button', { name: /Pedro Sin Tel/i }));
     await waitFor(() => expect(screen.getByText(/Sin datos suficientes/i)).toBeInTheDocument());
+    expect(screen.getByText('Todavía no le vendiste nada.')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /WhatsApp/i })).not.toBeInTheDocument();
   });
 });

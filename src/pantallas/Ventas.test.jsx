@@ -126,6 +126,15 @@ describe('Pantalla Ventas', () => {
     spyWa.mockRestore();
   });
 
+  it.each([['admin', 'Ventas', true], ['vendedor', 'Mis ventas', false]])('el título y el filtro del %s dicen de quién son las ventas', async (rol, titulo, filtraVendedor) => {
+    api.get.mockResolvedValue([]);
+    renderVentas({ username: 'prueba', rol });
+    await waitFor(() => expect(screen.getByText('No hay ventas en este rango')).toBeInTheDocument());
+    expect(screen.getByRole('heading', { name: titulo, exact: true })).toBeInTheDocument();
+    expect(!!screen.queryByLabelText(/Filtrar ventas por .*vendedor/)).toBe(filtraVendedor);
+    expect(screen.getByLabelText(/Filtrar ventas por número, cliente/)).toBeInTheDocument();
+  });
+
   it('muestra error de conexión y botón reintentar', async () => {
     const err = new Error('Sin conexión');
     err.sinConexion = true;

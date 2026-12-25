@@ -450,7 +450,7 @@ export default function Clientes() {
               <div className="surface-card overflow-hidden">
                 <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-700">
                   <h3 className="text-sm font-bold uppercase tracking-wide text-slate-600 dark:text-slate-400">
-                    Últimas ventas
+                    {esAdmin ? 'Últimas ventas' : 'Mis últimas ventas'}
                   </h3>
                 </div>
                 {est.ultimas?.length ? (
@@ -466,7 +466,7 @@ export default function Clientes() {
                     ))}
                   </ul>
                 ) : (
-                  <p className="p-4 text-sm text-slate-600 dark:text-slate-400">Sin ventas todavía.</p>
+                  <p className="p-4 text-sm text-slate-600 dark:text-slate-400">{esAdmin ? 'Sin ventas todavía.' : 'Todavía no le vendiste nada.'}</p>
                 )}
               </div>
             </div>

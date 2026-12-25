@@ -58,6 +58,8 @@ const TOPE = 5000;
 
 export default function Ventas() {
   const { user } = useContext(AuthContext);
+  // El servidor le manda al vendedor sólo sus ventas: el total no es el del local.
+  const esAdmin = user?.rol === 'admin';
   const { activo } = useModulos();
 
   const hoy = claveDiaArgentina(new Date());
@@ -181,7 +183,7 @@ export default function Ventas() {
 
   const puedeAnular = (reg) => {
     if (reg.fechaAnulacion || !activo('anulaciones')) return false;
-    if (user?.rol === 'admin') return true;
+    if (esAdmin) return true;
     return reg.usuario?.username === user?.username && esHoyArgentina(reg.fechaRegistro);
   };
 
@@ -279,7 +281,7 @@ export default function Ventas() {
   return (
     <div className="flex flex-col h-full min-h-0">
       <Encabezado
-        titulo="Ventas"
+        titulo={esAdmin ? 'Ventas' : 'Mis ventas'}
         detalle={`${resumen.vigentes} ${resumen.vigentes === 1 ? 'venta' : 'ventas'} · ${formatearPesos(resumen.total)}${resumen.anuladas ? ` · ${resumen.anuladas} ${resumen.anuladas === 1 ? 'anulada' : 'anuladas'}` : ''}`}
       >
         <div role="group" aria-label="Período" className="flex flex-wrap rounded-md border border-slate-400 dark:border-slate-500 overflow-hidden">
@@ -334,8 +336,8 @@ export default function Ventas() {
           <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" aria-hidden="true" />
           <input
             type="text"
-            aria-label="Filtrar ventas por número, cliente, vendedor o medio"
-            placeholder="Filtrar por #, cliente, vendedor o medio…"
+            aria-label={`Filtrar ventas por número, cliente${esAdmin ? ', vendedor' : ''} o medio`}
+            placeholder={`Filtrar por #, cliente${esAdmin ? ', vendedor' : ''} o medio…`}
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
             className="input-base h-11 !pl-9 !pr-10"

@@ -6,6 +6,7 @@ import {
   iniciarSesionUI,
   irAPantalla,
   listarVentasApi,
+  loginApi,
   obtenerTicket,
   USUARIOS,
 } from './helpers.mjs';
@@ -201,4 +202,27 @@ test.describe('Ventas en el mostrador', () => {
       });
     }
   });
+});
+
+test('cada vendedor ve sólo sus ventas y el admin ve todas', async ({ page, browser }) => {
+  const medio = (await apiAdmin('/api/medios-pago'))[0].codMedioPago;
+  const ptp = (await apiAdmin('/api/productos')).flatMap((p) => p.presentaciones).find((p) => p.precio > 0).id;
+  const venta = { method: 'POST', body: JSON.stringify({ codMedioPago: medio, detalles: [{ idProductoTipoPresentacion: ptp, cantidadRegistroPedido: 1 }] }) };
+  const { access_token: sesion } = await loginApi(USUARIOS.vendedor);
+  const delAdmin = await apiAdmin('/api/registros', venta);
+  const delVendedor = await apiAdmin('/api/registros', { ...venta, headers: { Authorization: `Bearer ${sesion}` } });
+  const fila = (p, { nroRegistro }) => p.locator('main button[aria-expanded]').filter({ has: p.getByText(`#${nroRegistro}`, { exact: true }) });
+
+  await iniciarSesionUI(page, USUARIOS.vendedor);
+  await irAPantalla(page, 'ventas');
+  await expect(page.getByRole('heading', { name: 'Mis ventas' })).toBeVisible();
+  await expect(fila(page, delVendedor)).toHaveCount(1);
+  await expect(fila(page, delAdmin)).toHaveCount(0);
+
+  const otra = await browser.newPage();
+  await iniciarSesionUI(otra, USUARIOS.admin);
+  await irAPantalla(otra, 'ventas');
+  await expect(fila(otra, delVendedor)).toHaveCount(1);
+  await expect(fila(otra, delAdmin)).toHaveCount(1);
+  await otra.close();
 });
